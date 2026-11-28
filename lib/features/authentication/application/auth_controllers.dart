@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth_repository.dart';
 
@@ -81,8 +82,12 @@ class VerificationController {
     recordInitialSend(email);
     try {
       await _repository.sendVerification(language);
-    } catch (_) {
-      _resendAfter.remove(email.toLowerCase());
+    } catch (error) {
+      if (error is! AuthException ||
+          (error.statusCode != '429' &&
+              error.code != 'over_email_send_rate_limit')) {
+        _resendAfter.remove(email.toLowerCase());
+      }
       rethrow;
     }
   }

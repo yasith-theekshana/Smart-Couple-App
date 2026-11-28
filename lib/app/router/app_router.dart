@@ -7,6 +7,7 @@ import '../../core/widgets/error_screen.dart';
 import '../../features/articles/presentation/article_screens.dart';
 import '../../features/authentication/application/auth_repository.dart';
 import '../../features/authentication/application/auth_controllers.dart';
+import '../../features/authentication/application/supabase_auth_repository.dart';
 import '../../features/authentication/presentation/auth_screens.dart';
 import '../../features/calendar/presentation/calendar_screen.dart';
 import '../../features/couple/presentation/workspace_screen.dart';
@@ -22,10 +23,13 @@ import '../../features/tasks/presentation/tasks_screen.dart';
 final appRouterProvider = Provider<GoRouter>(createAppRouter);
 
 GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
+  final usesSupabase = ref.watch(activeSupabaseAuthProvider) != null;
   final refresh = ValueNotifier(0);
   ref.listen(authSessionProvider, (_, _) => refresh.value++);
   ref.listen(registrationControllerProvider, (_, _) => refresh.value++);
-  if (!enableDemoRoutes) {
+  if (usesSupabase) {
+    ref.listen(supabaseAuthFlowProvider, (_, _) => refresh.value++);
+  } else if (!enableDemoRoutes) {
     ref.listen(activeProfileProvider, (_, _) => refresh.value++);
   }
   final router = GoRouter(
@@ -33,6 +37,21 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
     redirect: (_, state) {
       final path = state.uri.path;
       final session = ref.read(authSessionProvider);
+      if (usesSupabase) {
+        final flow = ref.read(supabaseAuthFlowProvider);
+        final destination = switch (flow.stage) {
+          AuthLinkStage.processing => '/splash',
+          AuthLinkStage.recovery => '/new-password',
+          AuthLinkStage.invalid => '/auth-link-error',
+          AuthLinkStage.passwordChanged || AuthLinkStage.idle => null,
+        };
+        if (destination != null) {
+          return path == destination ? null : destination;
+        }
+        if (flow.pendingEmail != null && session.asData?.value == null) {
+          return path == '/verify' || path == '/language' ? null : '/verify';
+        }
+      }
       if (session.isLoading && !session.hasValue) {
         return path == '/splash' ? null : '/splash';
       }
@@ -56,6 +75,11 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
       }
       if (!user.verified) {
         return path == '/verify' || path == '/language' ? null : '/verify';
+      }
+      if (usesSupabase) {
+        return path == '/authenticated' || path == '/language'
+            ? null
+            : '/authenticated';
       }
       if (!enableDemoRoutes) {
         final profile = ref.read(activeProfileProvider);
@@ -128,7 +152,12 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
         ('/articles', const ArticleLibrary()),
         ('/profile', ProfileScreen(workspaceBack: !enableDemoRoutes)),
         ('/profile-loading', const ProfileScreen()),
-        ('/authenticated', const ProfileScreen()),
+        (
+          '/authenticated',
+          usesSupabase ? const AuthenticatedScreen() : const ProfileScreen(),
+        ),
+        ('/new-password', const AuthFormScreen(AuthMode.newPassword)),
+        ('/auth-link-error', const AuthLinkErrorScreen()),
         ('/settings', const SettingsScreen()),
         ('/language', const LanguageScreen()),
         ('/notifications', const NotificationsScreen()),

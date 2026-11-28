@@ -4,16 +4,25 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/auth_controllers.dart';
 import '../application/auth_repository.dart';
+import '../application/supabase_auth_repository.dart';
 import '../../../core/widgets/design_system.dart';
 
 class SplashScreen extends StatelessWidget {
-  const SplashScreen({this.onRetry, super.key});
+  const SplashScreen({
+    this.errorMessage,
+    this.onRetry,
+    this.retryLabel,
+    super.key,
+  });
+  final String? errorMessage;
   final VoidCallback? onRetry;
+  final String? retryLabel;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -48,14 +57,18 @@ class SplashScreen extends StatelessWidget {
             const SizedBox(height: 28),
             AppLabel(context.strings.tagline, color: AppColors.muted),
             const SizedBox(height: 20),
-            if (onRetry == null)
+            if (errorMessage == null && onRetry == null)
               const AppLoadingIndicator()
             else ...[
               Text(
-                context.strings.authStartupError,
+                errorMessage ?? context.strings.authStartupError,
                 textAlign: TextAlign.center,
               ),
-              AppButton(context.strings.authRetry, onPressed: onRetry),
+              if (onRetry != null)
+                AppButton(
+                  retryLabel ?? context.strings.authRetry,
+                  onPressed: onRetry,
+                ),
             ],
           ],
         ),
@@ -109,7 +122,7 @@ class WelcomeScreen extends StatelessWidget {
   }
 }
 
-enum AuthMode { login, register, reset }
+enum AuthMode { login, register, reset, newPassword }
 
 class AuthFormScreen extends ConsumerStatefulWidget {
   const AuthFormScreen(this.mode, {super.key});
@@ -162,6 +175,10 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
               .read(passwordResetControllerProvider)
               .submit(email, language);
           if (mounted) setState(() => _resetRequested = true);
+        case AuthMode.newPassword:
+          await ref
+              .read(activeSupabaseAuthProvider)!
+              .updateRecoveredPassword(_password.text);
       }
     } catch (error) {
       if (mounted) setState(() => _error = error);
@@ -183,16 +200,21 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
+    final recovering = widget.mode == AuthMode.newPassword;
+    final needsConfirmation = widget.mode == AuthMode.register || recovering;
+    final authFlow = ref.watch(supabaseAuthFlowProvider);
     final title = switch (widget.mode) {
       AuthMode.login => s.login,
       AuthMode.register => s.register,
       AuthMode.reset => s.resetPassword,
+      AuthMode.newPassword => s.authNewPassword,
     };
     return Scaffold(
       body: AppPage(
         children: [
           AppHeader(
             title: title,
+            back: !recovering,
             onBack: () => context.go(
               widget.mode == AuthMode.reset ? '/login' : '/welcome',
             ),
@@ -213,13 +235,14 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                     ),
                     const SizedBox(height: 12),
                   ],
-                  AppTextField(
-                    label: s.email,
-                    controller: _email,
-                    enabled: !_busy,
-                    keyboard: TextInputType.emailAddress,
-                    validator: (value) => emailError(context, value),
-                  ),
+                  if (!recovering)
+                    AppTextField(
+                      label: s.email,
+                      controller: _email,
+                      enabled: !_busy,
+                      keyboard: TextInputType.emailAddress,
+                      validator: (value) => emailError(context, value),
+                    ),
                   if (widget.mode != AuthMode.reset) ...[
                     const SizedBox(height: 12),
                     AppTextField(
@@ -233,13 +256,12 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                       ),
                       validator: (value) => (value?.isEmpty ?? true)
                           ? requiredText(context, null)
-                          : widget.mode == AuthMode.register &&
-                                value!.length < 8
+                          : needsConfirmation && value!.length < 8
                           ? s.shortPassword
                           : null,
                     ),
                   ],
-                  if (widget.mode == AuthMode.register) ...[
+                  if (needsConfirmation) ...[
                     const SizedBox(height: 12),
                     AppTextField(
                       label: s.confirmPassword,
@@ -262,6 +284,14 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                   if (_busy) const AppLoadingIndicator(),
                   if (_error != null)
                     _AuthMessage(_authError(s, _error!), isError: true),
+                  if (widget.mode == AuthMode.login &&
+                      authFlow.stage == AuthLinkStage.passwordChanged)
+                    _AuthMessage(s.authPasswordUpdated),
+                  if (recovering)
+                    TextButton(
+                      onPressed: _busy ? null : _cancelRecovery,
+                      child: Text(s.cancel),
+                    ),
                   if (_resetRequested)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
@@ -286,6 +316,17 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _cancelRecovery() async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(loginControllerProvider).signOut();
+    } catch (error) {
+      if (mounted) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 }
 
@@ -345,7 +386,8 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   Widget build(BuildContext context) {
     final s = context.strings;
     final user = ref.watch(authSessionProvider).asData?.value;
-    final email = user?.email ?? '';
+    final pendingEmail = ref.watch(supabaseAuthFlowProvider).pendingEmail;
+    final email = user?.email ?? pendingEmail ?? '';
     final controller = ref.watch(verificationControllerProvider);
     final seconds = controller.secondsRemaining(email);
     if (seconds > 0 && _timer == null) {
@@ -380,6 +422,8 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                 ),
                 const SizedBox(height: 12),
                 Text(s.verifyHelp, textAlign: TextAlign.center),
+                if (pendingEmail != null)
+                  _AuthMessage(s.authConfirmationInstructions),
                 const SizedBox(height: 15),
                 AppButton(
                   s.authCheckVerification,
@@ -396,7 +440,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                       ? null
                       : () =>
                             _perform(ref.read(loginControllerProvider).signOut),
-                  child: Text(s.signOut),
+                  child: Text(user == null ? s.login : s.signOut),
                 ),
                 if (_busy) const AppLoadingIndicator(),
                 if (_message != null)
@@ -404,6 +448,71 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                 else if (registrationError is RegistrationSetupFailure &&
                     registrationError.uid == user?.uid)
                   _AuthMessage(s.authRegistrationIncomplete, isError: true),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AuthLinkErrorScreen extends ConsumerWidget {
+  const AuthLinkErrorScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SplashScreen(
+    errorMessage: context.strings.authInvalidLink,
+    onRetry: () => ref.read(activeSupabaseAuthProvider)?.dismissLinkError(),
+    retryLabel: context.strings.authContinue,
+  );
+}
+
+class AuthenticatedScreen extends ConsumerStatefulWidget {
+  const AuthenticatedScreen({super.key});
+
+  @override
+  ConsumerState<AuthenticatedScreen> createState() =>
+      _AuthenticatedScreenState();
+}
+
+class _AuthenticatedScreenState extends ConsumerState<AuthenticatedScreen> {
+  bool _busy = false;
+  Object? _error;
+
+  Future<void> _signOut() async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(loginControllerProvider).signOut();
+    } catch (error) {
+      if (mounted) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    final user = ref.watch(authSessionProvider).asData?.value;
+    return Scaffold(
+      body: AppPage(
+        children: [
+          AppHeader(title: s.authSignedIn, back: false),
+          AppCard(
+            border: AppColors.gold,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(user?.name ?? user?.email ?? ''),
+                if (user?.name != null) Text(user!.email),
+                TextButton(
+                  onPressed: () => context.push('/language'),
+                  child: Text(s.language),
+                ),
+                AppButton(s.signOut, onPressed: _busy ? null : _signOut),
+                if (_error != null)
+                  _AuthMessage(_authError(s, _error!), isError: true),
               ],
             ),
           ),
@@ -443,11 +552,30 @@ class _AuthMessage extends StatelessWidget {
 }
 
 String _authError(AppLocalizations s, Object error) {
-  final code = error is FirebaseAuthException ? error.code : null;
+  if (error is AuthRetryableFetchException) return s.authNetwork;
+  if (error is AuthException && error.statusCode == '429') {
+    return s.authRateLimit;
+  }
+  final code = switch (error) {
+    AuthException(:final code) => code,
+    FirebaseAuthException(:final code) => code,
+    _ => null,
+  };
   return switch (code) {
     'email-already-in-use' => s.authDuplicate,
     'invalid-email' => s.authInvalidEmail,
     'weak-password' => s.shortPassword,
+    'weak_password' => s.authPasswordPolicy,
+    'same_password' => s.authSamePassword,
+    'email_address_invalid' => s.authInvalidEmail,
+    'email_address_not_authorized' => s.authEmailDeliveryUnavailable,
+    'over_email_send_rate_limit' ||
+    'over_request_rate_limit' => s.authRateLimit,
+    'session_not_found' ||
+    'otp_expired' ||
+    'session_expired' => s.authInvalidLink,
+    'confirmation_required' || 'signup_disabled' => s.authUnavailable,
+    'invalid_credentials' ||
     'invalid-credential' ||
     'invalid-login-credentials' ||
     'wrong-password' ||

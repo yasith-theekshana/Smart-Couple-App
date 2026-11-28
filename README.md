@@ -9,12 +9,55 @@ Use Flutter 3.47.1 with Dart 3.13.1 and an Android SDK configured for Flutter.
 ```sh
 flutter pub get
 flutter gen-l10n
-flutter run
 ```
 
-Normal Android runs, including debug builds, use Firebase Authentication and Cloud Firestore in `smart-couple-app-3b1f7` for `com.smartcouple.app`.
+Create `supabase.local.json` in the project root with the Project URL and Publishable key from the existing Supabase project's **Connect** panel. Git ignores this file.
 
-## Firebase integration tests
+```json
+{
+  "SUPABASE_URL": "https://your-project-ref.supabase.co",
+  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_your_key"
+}
+```
+
+Supply both Dart defines for development and release builds.
+
+```sh
+flutter run -d emulator-5554 --dart-define-from-file=supabase.local.json
+flutter build apk --debug --dart-define-from-file=supabase.local.json
+flutter build appbundle --release --dart-define-from-file=supabase.local.json
+```
+
+Build automation can generate the same file or pass each value with `--dart-define`. Dart defines are compiled into the app. Use the publishable client key and keep secret keys, service-role keys, and database passwords off the client.
+
+Normal startup initializes the configured Supabase cloud client. French is the default. Confirmed users reach a signed-in screen with account identity and logout. The profile, workspace, and demo household screens are outside the active Supabase flow.
+
+## Supabase Auth dashboard setup
+
+In the existing Supabase project, set the following before testing email flows.
+
+1. Under **Authentication → Sign In / Providers**, enable **Allow new users to sign up**. Open **Email**, enable the provider, keep **Confirm email** enabled, and set the minimum password length to at least eight characters to match the app.
+2. Under **Authentication → URL Configuration → Redirect URLs**, add both exact URLs below.
+
+   ```text
+   com.smartcouple.app://auth/confirm
+   com.smartcouple.app://auth/recovery
+   ```
+
+   Keep the Site URL set to the project's legitimate fallback URL. The app supplies the exact callback for each request. Keep the built-in **Confirm signup** and **Reset password** templates under **Authentication → Emails** using `{{ .ConfirmationURL }}`, which goes through Supabase verification before redirecting. Open the newest email link on the same Android installation that requested it. The PKCE verifier is stored on that installation. A resend or another email flow can supersede an earlier link.
+3. For external recipients, configure **Authentication → Emails → SMTP Settings** to use a custom SMTP server. Supabase's built-in sender is limited to pre-authorized project team email addresses and is subject to low delivery limits. An administrator needs to confirm the current SMTP and redirect allowlist in the dashboard.
+4. One free option is [Brevo Free](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan), which offers up to 300 emails per day. In Brevo, verify the sender address, authenticate the sending domain where available, and create a transactional SMTP key. In Supabase, turn on **Enable custom SMTP**, set the sender name to SmartCouple and the sender email to the verified address, then enter host `smtp-relay.brevo.com`, port `587`, the Brevo SMTP login, and the SMTP key as the password. Keep those SMTP credentials in the dashboard and leave click tracking off for auth links. [Brevo SMTP settings](https://help.brevo.com/hc/en-us/articles/7924908994450-Send-transactional-emails-using-Brevo-SMTP) · [Supabase custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+
+With an authorized test mailbox, register on Android, open the confirmation email on that emulator, sign out, sign back in, and relaunch to check session restoration. Then sign out, request a password reset, open the recovery link, update the password, and sign in again. Verify external-user delivery separately with a mailbox outside the project team.
+
+## Firebase migration boundaries
+
+- `features/authentication/application/supabase_auth_repository.dart` backs the active authentication scope. `auth_repository.dart` retains the Firebase implementation and its provider for legacy integration tests. Auth screens still map legacy Firebase errors.
+- `features/profile/application/profile_providers.dart` and `features/profile/data/user_profile_repository.dart` retain Firestore profile operations and Firebase Auth display-name synchronization.
+- `features/couple/application/workspace_providers.dart` and `features/couple/data/couple_workspace_repository.dart` retain Firestore workspace operations.
+- The Android application ID stays `com.smartcouple.app`. Firebase SDK packages and project files support the legacy tests. The Android manifest disables native Firebase auto-initialization for the migration branch.
+
+## Legacy Firebase integration tests
 
 With an Android emulator running, explicitly select an integration test and start the Firebase emulators with the `demo-smart-couple` project. The test entry points configure their own Firebase instances.
 
