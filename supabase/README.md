@@ -1,6 +1,6 @@
 # SmartCouple database foundation
 
-The Step 04 foundation is deployed. Step 05 connects the Flutter profile to `profiles` and `ensure_my_profile()`. Workspace operations remain outside the active Flutter flow.
+The Step 04 foundation is deployed. Step 05 connects the Flutter profile to `profiles` and `ensure_my_profile()`. Step 06 loads memberships and workspaces, creates private workspaces through `create_couple()`, and edits owner settings through `update_couple_settings()`.
 
 ## Schema and API access
 
@@ -16,6 +16,7 @@ Usernames are 1–50 characters and workspace names are 1–60 characters. Both 
 
 - `ensure_my_profile()` creates or returns the verified caller's own profile. It accepts no user ID or role. It derives initial values from Auth metadata `display_name` and `preferred_language`, falls back to `SmartCouple` and French, and preserves profile edits on later calls. Email remains in Auth.
 - `create_couple(workspace_name, workspace_currency)` creates a workspace and adds the verified caller as its owner in one transaction. The currency argument is optional. If the caller already has a membership, the unique constraint rejects the call and rolls back the workspace insert. The public API exposes no partner enrollment or membership editing in this step.
+- `update_couple_settings(workspace_id, workspace_name, workspace_currency)` is an owner-only RPC. The caller must have a verified email and the owner membership for that workspace. The function updates only name and currency and uses the existing table constraints and timestamp trigger. Clients have no direct workspace or membership write grants.
 - RLS is enabled on all three tables. Grants allow authenticated reads and column-level profile updates. Anonymous clients have no table or RPC access. The policy helpers read verification from the Auth account and membership from a private schema function, avoiding recursive RLS. The definer functions use empty search paths, qualified database objects, and explicit execution grants. Keep `smartcouple_private` out of the Data API's exposed schemas.
 
 The migration backfills existing email-confirmed Supabase accounts without overwriting rows. When a confirmed user has no profile, Flutter calls `ensure_my_profile()` and reloads the row. The migration leaves Firestore data untouched. Firestore UIDs would require an explicit identity mapping before any later import. Legacy profile `coupleId` and workspace `memberIds` map to `couple_members`. Legacy currency values can be carried over explicitly.
@@ -39,6 +40,7 @@ Use the Supabase CLI, Docker, and `psql`. Run these commands from the repository
 supabase start
 supabase db reset --local
 psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/verification/database_foundation.sql
+psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/verification/workspace_settings.sql
 ```
 
 Use the local database password from `supabase status` if prompted. The assertions create synthetic Auth fixtures inside a transaction and roll them back. They use SQL exceptions to signal failure and run directly through `psql`.
@@ -62,7 +64,7 @@ supabase migration list --linked
 supabase db push --linked --dry-run
 ```
 
-The dry run should list `20261129000000_database_foundation.sql` as the only pending migration for this phase. If it reports unexpected migrations or a history mismatch, resolve that before proceeding. Once the migration is approved and the dry run matches, apply it and verify its recorded version.
+Production records `20261129000000_database_foundation.sql` and `20261129000100_owner_workspace_settings.sql`. A dry run for a future change should list only the migration approved for that phase. Resolve unexpected migrations or a history mismatch before applying anything. Verify the recorded version after deployment.
 
 ```powershell
 supabase db push --linked

@@ -30,7 +30,7 @@ flutter build appbundle --release --dart-define-from-file=supabase.local.json
 
 Build automation can generate the same file or pass each value with `--dart-define`. Dart defines are compiled into the app. Use the publishable client key and keep secret keys, service-role keys, and database passwords off the client.
 
-Normal startup initializes the configured Supabase cloud client. French is the default. Confirmed users reach **My profile**, where they can edit their username and language, refresh the profile, or sign out. Workspace and demo household routes remain outside the active Supabase flow.
+Normal startup initializes the configured Supabase cloud client. French is the default. Confirmed users go to **Couple workspace**. The app loads their profile and membership, then shows workspace creation or the existing workspace overview. **Account settings** contains profile editing and sign-out. The demo household routes stay outside the Supabase flow.
 
 ## Supabase Auth dashboard setup
 

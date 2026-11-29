@@ -208,7 +208,7 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
               _ProfileField(s.username, profile.username),
             _ProfileField(s.email, profile.email),
             _ProfileField(s.verifyEmail, s.authVerified),
-            if (date != null)
+            if (!widget.usesSupabase && date != null)
               _ProfileField(
                 s.profileCreated,
                 MaterialLocalizations.of(context).formatMediumDate(date),
@@ -244,13 +244,6 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
               ),
             ] else ...[
               AppButton(s.profileEdit, onPressed: _busy ? null : _edit),
-              if (widget.usesSupabase)
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => ref.invalidate(supabaseProfileProvider),
-                  child: Text(s.profileRefresh),
-                ),
               if (!widget.usesSupabase &&
                   (authName != profile.username || _error is _NameSyncFailure))
                 TextButton(

@@ -11,6 +11,10 @@ import 'package:smart_couple/app/router/app_router.dart';
 import 'package:smart_couple/features/authentication/application/auth_repository.dart';
 import 'package:smart_couple/features/authentication/application/supabase_auth_repository.dart';
 import 'package:smart_couple/features/authentication/presentation/auth_screens.dart';
+import 'package:smart_couple/features/couple/application/supabase_workspace_providers.dart';
+import 'package:smart_couple/features/couple/data/couple_workspace.dart';
+import 'package:smart_couple/features/couple/data/supabase_workspace_repository.dart';
+import 'package:smart_couple/features/couple/presentation/private_workspace_screen.dart';
 import 'package:smart_couple/features/profile/application/supabase_profile_providers.dart';
 import 'package:smart_couple/features/profile/data/supabase_profile_repository.dart';
 import 'package:smart_couple/features/profile/data/user_profile.dart';
@@ -119,6 +123,38 @@ class _LoadingProfile implements SupabaseProfileRepository {
   }) => throw UnimplementedError();
 }
 
+class _TestWorkspace implements SupabaseWorkspaceRepository {
+  CoupleWorkspace? _workspace;
+
+  @override
+  Future<CoupleWorkspace?> load(AuthSession session) async => _workspace;
+
+  @override
+  Future<CoupleWorkspace> create(
+    AuthSession session,
+    String name,
+    String currency,
+  ) async {
+    return _workspace = CoupleWorkspace(
+      id: 'workspace',
+      name: name,
+      createdBy: session.uid,
+      memberIds: [session.uid],
+      currency: currency,
+    );
+  }
+
+  @override
+  Future<CoupleWorkspace> update(
+    AuthSession session,
+    CoupleWorkspace workspace,
+    String name,
+    String currency,
+  ) async {
+    return _workspace = workspace.copyWith(name: name, currency: currency);
+  }
+}
+
 void main() {
   testWidgets('Supabase routing guards demo routes and defaults to French', (
     tester,
@@ -131,6 +167,9 @@ void main() {
           authRepositoryProvider.overrideWithValue(setup.repository),
           activeSupabaseAuthProvider.overrideWithValue(setup.repository),
           supabaseProfileRepositoryProvider.overrideWithValue(profiles),
+          supabaseWorkspaceRepositoryProvider.overrideWithValue(
+            _TestWorkspace(),
+          ),
         ],
         child: const SmartCoupleApp(),
       ),
@@ -162,7 +201,7 @@ void main() {
     await setup.auth.setInitialSession(jsonEncode(_session()));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byType(ProfileScreen), findsOneWidget);
+    expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
     expect(find.text('Camille'), findsNothing);
     profiles.result.complete(
       const UserProfile(
@@ -173,11 +212,40 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(ProfileScreen), findsOneWidget);
-    router.go('/workspace');
+    expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
+    expect(find.text('Join your partner'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextButton>(
+            find.widgetWithText(TextButton, 'Join your partner'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('EUR'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, 'Our workspace');
+    await tester.tap(find.text('CREATE WORKSPACE'));
+    await tester.pumpAndSettle();
+    expect(find.text('Our workspace'), findsOneWidget);
+    expect(find.text('1 / 2'), findsOneWidget);
+    router.go('/finance');
+    await tester.pumpAndSettle();
+    expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
+    await tester.tap(find.text('WORKSPACE SETTINGS'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Updated workspace',
+    );
+    await tester.tap(find.text('SAVE CHANGES'));
+    await tester.pumpAndSettle();
+    expect(find.text('Updated workspace'), findsOneWidget);
+    await tester.tap(find.text('Account settings'));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileScreen), findsOneWidget);
     expect(find.text('Camille'), findsOneWidget);
+    expect(find.text('Account created'), findsNothing);
+    expect(find.text('Refresh profile'), findsNothing);
     expect(
       Localizations.localeOf(tester.element(find.byType(ProfileScreen)))
           .languageCode,
@@ -187,6 +255,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AuthFormScreen), findsOneWidget);
     expect(find.text('Camille'), findsNothing);
+    expect(container.read(supabaseWorkspaceProvider).asData?.value, isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

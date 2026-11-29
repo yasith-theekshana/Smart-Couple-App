@@ -1,4 +1,8 @@
 {
+  "joinPartner": "Rejoindre votre partenaire",
+  "partnerInvitationsUnavailable": "Les invitations de partenaire ne sont pas encore disponibles.",
+  "accountSettings": "Paramètres du compte",
+  "workspaceEditingUnavailable": "La modification de l’espace est temporairement indisponible.",
   "supabaseConfigurationError": "La configuration Supabase de SmartCouple est manquante ou invalide. Renseignez SUPABASE_URL et SUPABASE_PUBLISHABLE_KEY, puis recompilez l’application.",
   "authNewPassword": "Définir un nouveau mot de passe",
   "authPasswordUpdated": "Votre mot de passe a été mis à jour. Connectez-vous avec votre nouveau mot de passe.",
@@ -235,7 +239,7 @@
   "privateMember": "Membre",
   "privatePartnerPending": "Votre espace est pr\u00eat. Vous pourrez inviter votre partenaire \u00e0 la prochaine \u00e9tape.",
   "privateWorkspaceUnavailable": "Cet espace est indisponible. R\u00e9essayez de le charger.",
-  "privateWorkspacePermission": "Firestore a refus\u00e9 l\u2019acc\u00e8s \u00e0 cet espace.",
+  "privateWorkspacePermission": "L’accès à cet espace a été refusé.",
   "privateWorkspaceFailure": "Une erreur est survenue dans votre espace. Veuillez r\u00e9essayer.",
   "privateWorkspaceCreated": "Espace cr\u00e9\u00e9 le"
 }

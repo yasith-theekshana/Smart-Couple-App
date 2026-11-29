@@ -4,9 +4,11 @@ Updated 29 November 2026
 
 ## Current milestone
 
-**Supabase Step 05 is implemented and verified on Android.** Confirmed users open **My profile**. The screen loads the caller's production profile by Auth UUID and initializes a missing profile through `ensure_my_profile()`. It supports username and language edits, refresh, retry, and logout. Email comes from Supabase Auth. The active router blocks unverified accounts and keeps workspace and demo routes out of this flow.
+**Supabase Step 06 is implemented.** Verified users load their profile and membership before seeing workspace onboarding or the real overview. Workspace creation uses the existing atomic RPC and defaults to EUR. Account settings holds profile editing and logout. Join and invite entry points are disabled, and demo household routes are excluded. Production records the owner-only settings migration `20261129000100`.
 
-**Supabase Step 04B is deployed.** Production project `rcloiccaojcbohrfcjxx` records migration `20261129000000`. The foundation adds profiles, private couple workspaces, and workspace membership with row-level security. Workspace integration is outside the current Flutter flow. See the [database guide](supabase/README.md) for the schema and verification commands.
+**Supabase Step 05 is implemented and verified on Android.** The profile remains available in account settings. The app loads the caller's production profile by Auth UUID and initializes a missing profile through `ensure_my_profile()`. It supports username and language edits, retry, and logout. Email comes from Supabase Auth.
+
+**Supabase Step 04B is deployed.** Production project `rcloiccaojcbohrfcjxx` records migration `20261129000000`. The foundation adds profiles, private couple workspaces, and workspace membership with row-level security. See the [database guide](supabase/README.md) for the schema and verification commands.
 
 **Supabase migration Step 03 is implemented. Live email verification is pending.** The existing sign-up, sign-in, verification, and password recovery screens use Supabase Auth. The app restores regular sessions, observes refresh and logout events, and blocks authenticated navigation until the email is confirmed. French is the default and English remains available. The Android application ID is `com.smartcouple.app`.
 
@@ -18,7 +20,9 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 | --- | --- |
 | `flutter pub get` | Succeeded |
 | `flutter analyze` | Passed with no issues on the final verification run |
-| `flutter test` | All 27 tests passed, including Supabase repository, profile loading, session isolation, and navigation coverage |
+| `flutter test` | All 27 tests passed, including Supabase onboarding, workspace settings, account settings, locale, and session isolation coverage |
+| Step 06 database security | Local Supabase SQL, two-account REST, and concurrency checks passed. Production returned HTTP 401 for anonymous workspace and membership reads. A rolled-back production test rejected duplicate creation. The deployed settings RPC grants execution to authenticated users and requires verified ownership without granting direct table writes. |
+| Step 06 Android workspace | A workspace created from the app appeared in production with one owner membership. The workspace and member count survived a cold restart. A live currency edit succeeded and was restored to the user's original value. A rolled-back production check confirmed owner name editing. Account settings stayed accessible, and logout removed the profile and workspace from view. |
 | Step 05 Android profile | Loaded the existing production profile, saved a temporary username and French preference, and verified both after a cold restart. The database confirmed the write and updated timestamp. The original username and English preference were restored and reloaded. Logout removed the profile from view. |
 | Step 04B SQL | The migration and prepared security suite passed on a disposable Supabase native stack in WSL with PostgreSQL 17.12, including profile initialization and fixture backfill. |
 | Step 04B concurrency | Independent PostgreSQL connections raced to create a workspace for the same user and to claim the same partner seat. Both contenders blocked and then received the expected unique violation. |
@@ -33,13 +37,13 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 
 ## Repository and backend
 
-- Final verification ran on `s/ui` at `1a5fc05`, which contains the Step 02 and Step 03 implementation.
+- Step 06 verification ran on `s/ui` at `95dca19` with uncommitted Step 06 changes.
 - The local backup branch `backup/firebase-before-supabase` at `446ce17` preserves the Firebase implementation and its cloud-only startup configuration.
-- Firebase Auth and Firestore remain available to legacy tests. Normal startup, account actions, and profiles use Supabase. No workspace or invitation features were added in Step 05.
-- No changes were pushed. Only the approved Supabase database foundation migration was deployed.
+- Firebase Auth and Firestore remain available to legacy tests. Normal startup, account actions, profiles, and workspace operations use Supabase. Invitation and dashboard features remain outside the active flow.
+- No changes were pushed. The database foundation and owner-only workspace settings migrations were deployed.
 
 ## Dashboard and remaining work
 
 1. The project owner reports that the confirmation and recovery URLs are allowlisted and that Brevo custom SMTP is configured. The public settings endpoint confirmed email auth, signups, and required email confirmation. Verifying delivery and email links requires an inbox interaction. See the [dashboard setup](README.md#supabase-auth-dashboard-setup).
 2. Retry with a fresh confirmation link opened on the same Android installation. If Brevo rewrites the link and the failure persists, use a sender that can leave transactional links intact. Then verify password login, session restoration, logout, recovery delivery, and login with the new password.
-3. Wait for instruction before beginning workspace integration or any later phase. A two-account hosted REST smoke test would require authorized hosted sessions.
+3. Wait for instruction before starting partner invitations. A two-account hosted REST smoke test would require authorized hosted sessions.

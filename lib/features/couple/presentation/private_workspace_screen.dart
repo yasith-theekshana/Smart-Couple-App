@@ -2,26 +2,49 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../../../app/theme/app_theme.dart';
 import '../../../core/widgets/design_system.dart';
+import '../../authentication/application/auth_repository.dart';
 import '../../profile/application/profile_providers.dart';
+import '../../profile/application/supabase_profile_providers.dart';
 import '../../profile/presentation/profile_screen.dart';
+import '../application/supabase_workspace_providers.dart';
 import '../application/workspace_providers.dart';
 import '../data/couple_workspace.dart';
+import '../data/supabase_workspace_repository.dart';
 
 class PrivateWorkspaceScreen extends ConsumerWidget {
-  const PrivateWorkspaceScreen({this.settings = false, super.key});
+  const PrivateWorkspaceScreen({
+    this.settings = false,
+    this.usesSupabase = false,
+    super.key,
+  });
 
   final bool settings;
+  final bool usesSupabase;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = context.strings;
-    final profile = ref.watch(activeProfileProvider).asData?.value;
-    final workspaceState = ref.watch(currentWorkspaceProvider);
+    final profileState = usesSupabase
+        ? ref.watch(supabaseProfileProvider)
+        : ref.watch(activeProfileProvider);
+    final candidate = profileState.asData?.value;
+    final session = usesSupabase
+        ? ref.watch(authSessionProvider).asData?.value
+        : null;
+    final profile =
+        usesSupabase &&
+            (session?.verified != true || session?.uid != candidate?.uid)
+        ? null
+        : candidate;
+    final workspaceState = usesSupabase
+        ? ref.watch(supabaseWorkspaceProvider)
+        : ref.watch(currentWorkspaceProvider);
     final workspace = workspaceState.asData?.value;
-    final id = profile?.coupleId;
+    final id = usesSupabase ? workspace?.id : profile?.coupleId;
     final loaded =
         id != null && workspace?.id == id && workspace!.hasMember(profile!.uid);
     return Scaffold(
@@ -32,10 +55,29 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
             back: settings,
             onBack: () => context.go('/workspace'),
           ),
-          if (profile == null)
+          if (usesSupabase && profileState.hasError && !profileState.isLoading)
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(s.profileFailure),
+                  AppButton(
+                    s.authRetry,
+                    onPressed: () => ref.invalidate(supabaseProfileProvider),
+                  ),
+                  const AccountSignOutButton(),
+                ],
+              ),
+            )
+          else if (profile == null ||
+              (usesSupabase && workspaceState.isLoading))
             const AppLoadingIndicator()
-          else if (id == null)
-            _WorkspaceForm(key: ValueKey(profile.uid), uid: profile.uid)
+          else if (id == null && !workspaceState.hasError)
+            _WorkspaceForm(
+              key: ValueKey(profile.uid),
+              uid: profile.uid,
+              usesSupabase: usesSupabase,
+            )
           else if (workspaceState.hasError ||
               (!workspaceState.isLoading && !loaded))
             AppCard(
@@ -49,9 +91,11 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
                   ),
                   AppButton(
                     s.authRetry,
-                    onPressed: () => ref.invalidate(currentWorkspaceProvider),
+                    onPressed: () => usesSupabase
+                        ? ref.invalidate(supabaseWorkspaceProvider)
+                        : ref.invalidate(currentWorkspaceProvider),
                   ),
-                  const _ProfileLink(),
+                  _ProfileLink(usesSupabase: usesSupabase),
                   const AccountSignOutButton(),
                 ],
               ),
@@ -63,6 +107,7 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
               key: ValueKey(workspace.id),
               uid: profile.uid,
               workspace: workspace,
+              usesSupabase: usesSupabase,
             )
           else
             AppCard(
@@ -83,22 +128,27 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
                         ? s.privateCreator
                         : s.privateMember,
                   ),
-                  if (workspace.createdAt case final date?)
+                  if (!usesSupabase && workspace.createdAt != null)
                     _WorkspaceField(
                       s.privateWorkspaceCreated,
-                      MaterialLocalizations.of(context).formatMediumDate(date),
+                      MaterialLocalizations.of(context)
+                          .formatMediumDate(workspace.createdAt!),
                     ),
                   if (!workspace.hasPartner) ...[
                     const SizedBox(height: 12),
-                    Text(s.privatePartnerPending),
+                    if (usesSupabase)
+                      _PartnerEntry(label: s.invitePartner)
+                    else
+                      Text(s.privatePartnerPending),
                   ],
                   const SizedBox(height: 12),
-                  if (workspace.isCreator(profile.uid))
+                  if (!settings &&
+                      (usesSupabase || workspace.isCreator(profile.uid)))
                     AppButton(
                       s.workspaceSettings,
                       onPressed: () => context.go('/workspace/settings'),
                     ),
-                  const _ProfileLink(),
+                  _ProfileLink(usesSupabase: usesSupabase),
                   const AccountSignOutButton(),
                 ],
               ),
@@ -128,20 +178,45 @@ class _WorkspaceField extends StatelessWidget {
 }
 
 class _ProfileLink extends StatelessWidget {
-  const _ProfileLink();
+  const _ProfileLink({required this.usesSupabase});
+  final bool usesSupabase;
 
   @override
   Widget build(BuildContext context) => TextButton(
-    onPressed: () => context.go('/profile'),
-    child: Text(context.strings.profile),
+    onPressed: () => context.go(usesSupabase ? '/account/profile' : '/profile'),
+    child: Text(
+      usesSupabase ? context.strings.accountSettings : context.strings.profile,
+    ),
+  );
+}
+
+class _PartnerEntry extends StatelessWidget {
+  const _PartnerEntry({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      TextButton(onPressed: null, child: Text(label)),
+      Text(
+        context.strings.partnerInvitationsUnavailable,
+        textAlign: TextAlign.center,
+      ),
+    ],
   );
 }
 
 class _WorkspaceForm extends ConsumerStatefulWidget {
-  const _WorkspaceForm({required this.uid, this.workspace, super.key});
+  const _WorkspaceForm({
+    required this.uid,
+    required this.usesSupabase,
+    this.workspace,
+    super.key,
+  });
 
   final String uid;
   final CoupleWorkspace? workspace;
+  final bool usesSupabase;
 
   @override
   ConsumerState<_WorkspaceForm> createState() => _WorkspaceFormState();
@@ -151,7 +226,8 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.workspace?.name);
   late String _currency =
-      widget.workspace?.currency ?? defaultWorkspaceCurrency;
+      widget.workspace?.currency ??
+      (widget.usesSupabase ? 'EUR' : defaultWorkspaceCurrency);
   bool _saving = false;
   bool _created = false;
   Object? _error;
@@ -170,14 +246,25 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
       _error = null;
     });
     try {
-      final controller = ref.read(workspaceControllerProvider);
       final workspace = widget.workspace;
-      if (workspace == null) {
-        await controller.create(widget.uid, _name.text, _currency);
-        if (mounted) setState(() => _created = true);
+      if (widget.usesSupabase) {
+        await ref
+            .read(supabaseWorkspaceProvider.notifier)
+            .save(widget.uid, workspace, _name.text, _currency);
       } else {
-        await controller.update(widget.uid, workspace, _name.text, _currency);
-        if (mounted) context.go('/workspace');
+        final controller = ref.read(workspaceControllerProvider);
+        if (workspace == null) {
+          await controller.create(widget.uid, _name.text, _currency);
+        } else {
+          await controller.update(widget.uid, workspace, _name.text, _currency);
+        }
+      }
+      if (mounted) {
+        if (workspace == null) {
+          setState(() => _created = true);
+        } else {
+          context.go('/workspace');
+        }
       }
     } catch (error) {
       if (mounted) setState(() => _error = error);
@@ -202,9 +289,14 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
               label: s.privateWorkspaceName,
               controller: _name,
               enabled: !busy,
-              validator: (value) => normalizeWorkspaceName(value ?? '') == null
-                  ? s.privateWorkspaceNameInvalid
-                  : null,
+              validator: (value) {
+                final normalize = widget.usesSupabase
+                    ? normalizeSupabaseWorkspaceName
+                    : normalizeWorkspaceName;
+                return normalize(value ?? '') == null
+                    ? s.privateWorkspaceNameInvalid
+                    : null;
+              },
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
@@ -239,8 +331,10 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
                 onPressed: busy ? null : () => context.go('/workspace'),
                 child: Text(s.cancel),
               )
-            else if (!busy)
-              const _ProfileLink(),
+            else if (!busy) ...[
+              if (widget.usesSupabase) _PartnerEntry(label: s.joinPartner),
+              _ProfileLink(usesSupabase: widget.usesSupabase),
+            ],
             AccountSignOutButton(disabled: _saving),
           ],
         ),
@@ -251,8 +345,14 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
 
 String _workspaceError(BuildContext context, Object error) {
   final s = context.strings;
-  return switch (error is FirebaseException ? error.code : null) {
-    'permission-denied' => s.privateWorkspacePermission,
+  final code = switch (error) {
+    FirebaseException(:final code) => code,
+    PostgrestException(:final code) => code,
+    _ => null,
+  };
+  return switch (code) {
+    'permission-denied' || '42501' => s.privateWorkspacePermission,
+    'PGRST202' => s.workspaceEditingUnavailable,
     'unavailable' ||
     'deadline-exceeded' ||
     'network-request-failed' => s.authNetwork,

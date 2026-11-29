@@ -10,6 +10,7 @@ import '../../features/authentication/application/auth_controllers.dart';
 import '../../features/authentication/application/supabase_auth_repository.dart';
 import '../../features/authentication/presentation/auth_screens.dart';
 import '../../features/calendar/presentation/calendar_screen.dart';
+import '../../features/couple/application/supabase_workspace_providers.dart';
 import '../../features/couple/presentation/workspace_screen.dart';
 import '../../features/couple/presentation/private_workspace_screen.dart';
 import '../../features/profile/application/profile_providers.dart';
@@ -29,6 +30,7 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
   ref.listen(registrationControllerProvider, (_, _) => refresh.value++);
   if (usesSupabase) {
     ref.listen(supabaseAuthFlowProvider, (_, _) => refresh.value++);
+    ref.listen(supabaseWorkspaceProvider, (_, _) => refresh.value++);
   } else if (!enableDemoRoutes) {
     ref.listen(activeProfileProvider, (_, _) => refresh.value++);
   }
@@ -77,7 +79,17 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
         return path == '/verify' || path == '/language' ? null : '/verify';
       }
       if (usesSupabase) {
-        return path == '/profile' ? null : '/profile';
+        if (path == '/workspace' || path == '/account/profile') return null;
+        if (path == '/workspace/settings' &&
+            ref
+                    .read(supabaseWorkspaceProvider)
+                    .asData
+                    ?.value
+                    ?.hasMember(user.uid) ==
+                true) {
+          return null;
+        }
+        return '/workspace';
       }
       if (!enableDemoRoutes) {
         final profile = ref.read(activeProfileProvider);
@@ -112,21 +124,22 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
     },
     initialLocation: '/splash',
     routes: [
-      StatefulShellRoute.indexedStack(
-        builder: (_, _, shell) => _WorkspaceShell(shell: shell),
-        branches: [
-          for (final (path, screen) in <(String, Widget)>[
-            ('/', const HomeScreen()),
-            ('/finance', const FinanceScreen()),
-            ('/shopping', const ShoppingScreen()),
-            ('/calendar', const CalendarScreen()),
-            ('/tasks', const TasksScreen()),
-          ])
-            StatefulShellBranch(
-              routes: [GoRoute(path: path, builder: (_, _) => screen)],
-            ),
-        ],
-      ),
+      if (!usesSupabase)
+        StatefulShellRoute.indexedStack(
+          builder: (_, _, shell) => _WorkspaceShell(shell: shell),
+          branches: [
+            for (final (path, screen) in <(String, Widget)>[
+              ('/', const HomeScreen()),
+              ('/finance', const FinanceScreen()),
+              ('/shopping', const ShoppingScreen()),
+              ('/calendar', const CalendarScreen()),
+              ('/tasks', const TasksScreen()),
+            ])
+              StatefulShellBranch(
+                routes: [GoRoute(path: path, builder: (_, _) => screen)],
+              ),
+          ],
+        ),
       for (final (path, screen) in <(String, Widget)>[
         ('/splash', const SplashScreen()),
         ('/auth-error', const AuthErrorScreen()),
@@ -137,40 +150,45 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
         ('/verify', const VerifyEmailScreen()),
         (
           '/workspace',
-          enableDemoRoutes
+          usesSupabase
+              ? const PrivateWorkspaceScreen(usesSupabase: true)
+              : enableDemoRoutes
               ? const WorkspaceScreen()
               : const PrivateWorkspaceScreen(),
         ),
         (
           '/workspace/settings',
-          enableDemoRoutes
+          usesSupabase
+              ? const PrivateWorkspaceScreen(usesSupabase: true, settings: true)
+              : enableDemoRoutes
               ? const WorkspaceScreen(settings: true)
               : const PrivateWorkspaceScreen(settings: true),
         ),
-        ('/articles', const ArticleLibrary()),
-        (
-          '/profile',
-          ProfileScreen(workspaceBack: !usesSupabase && !enableDemoRoutes),
-        ),
-        ('/profile-loading', const ProfileScreen()),
-        ('/authenticated', const ProfileScreen()),
+        if (usesSupabase)
+          ('/account/profile', const ProfileScreen(workspaceBack: true)),
+        if (!usesSupabase) ('/articles', const ArticleLibrary()),
+        if (!usesSupabase)
+          ('/profile', ProfileScreen(workspaceBack: !enableDemoRoutes)),
+        if (!usesSupabase) ('/profile-loading', const ProfileScreen()),
+        if (!usesSupabase) ('/authenticated', const ProfileScreen()),
         ('/new-password', const AuthFormScreen(AuthMode.newPassword)),
         ('/auth-link-error', const AuthLinkErrorScreen()),
-        ('/settings', const SettingsScreen()),
+        if (!usesSupabase) ('/settings', const SettingsScreen()),
         ('/language', const LanguageScreen()),
-        ('/notifications', const NotificationsScreen()),
+        if (!usesSupabase) ('/notifications', const NotificationsScreen()),
       ])
         GoRoute(path: path, builder: (_, _) => screen),
-      GoRoute(
-        path: '/articles/:index',
-        builder: (context, state) {
-          final index = int.tryParse(state.pathParameters['index'] ?? '');
-          if (index == null || index < 0 || index > 3) {
-            return ErrorScreen(onGoHome: () => context.go('/'));
-          }
-          return ArticleDetail(index: index, fromHome: state.extra == true);
-        },
-      ),
+      if (!usesSupabase)
+        GoRoute(
+          path: '/articles/:index',
+          builder: (context, state) {
+            final index = int.tryParse(state.pathParameters['index'] ?? '');
+            if (index == null || index < 0 || index > 3) {
+              return ErrorScreen(onGoHome: () => context.go('/'));
+            }
+            return ArticleDetail(index: index, fromHome: state.extra == true);
+          },
+        ),
     ],
     errorBuilder: (context, _) => ErrorScreen(onGoHome: () => context.go('/')),
   );

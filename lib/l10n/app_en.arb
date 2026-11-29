@@ -71,6 +71,10 @@
   "workspace": "Couple workspace",
   "createWorkspace": "Create a couple workspace",
   "invitePartner": "Invite your partner",
+  "joinPartner": "Join your partner",
+  "partnerInvitationsUnavailable": "Partner invitations are not available yet.",
+  "accountSettings": "Account settings",
+  "workspaceEditingUnavailable": "Workspace editing is temporarily unavailable.",
   "inviteHelp": "Send an in-app invitation to your partner’s email address.",
   "partnerEmail": "Partner’s email",
   "sendInvite": "Send invitation",
@@ -235,7 +239,7 @@
   "privateMember": "Member",
   "privatePartnerPending": "Your workspace is ready. You\u2019ll be able to invite your partner in the next step.",
   "privateWorkspaceUnavailable": "This workspace is unavailable. Try loading it again.",
-  "privateWorkspacePermission": "Firestore denied access to this workspace.",
+  "privateWorkspacePermission": "Access to this workspace was denied.",
   "privateWorkspaceFailure": "Something went wrong with your workspace. Please try again.",
   "privateWorkspaceCreated": "Workspace created"
 }
