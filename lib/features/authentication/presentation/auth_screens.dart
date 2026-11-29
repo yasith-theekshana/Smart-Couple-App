@@ -11,6 +11,7 @@ import '../../../l10n/app_localizations.dart';
 import '../application/auth_controllers.dart';
 import '../application/auth_repository.dart';
 import '../application/supabase_auth_repository.dart';
+import '../../../core/widgets/brand.dart';
 import '../../../core/widgets/design_system.dart';
 
 class SplashScreen extends StatelessWidget {
@@ -32,31 +33,8 @@ class SplashScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.psychology_outlined,
-              color: AppColors.gold,
-              size: 53,
-            ),
-            const SizedBox(height: 30),
-            Text.rich(
-              const TextSpan(
-                children: [
-                  TextSpan(
-                    text: 'SMART',
-                    style: TextStyle(color: AppColors.gold),
-                  ),
-                  TextSpan(text: 'COUPLE'),
-                ],
-              ),
-              semanticsLabel: 'SMARTCOUPLE',
-              textAlign: TextAlign.center,
-              style: AppTypography.heading(32).copyWith(letterSpacing: -1.2),
-            ),
-            const SizedBox(height: 10),
-            Container(width: 52, height: 4, color: AppColors.gold),
-            const SizedBox(height: 28),
-            AppLabel(context.strings.tagline, color: AppColors.muted),
-            const SizedBox(height: 20),
+            const BrandMark(),
+            const SizedBox(height: 32),
             if (errorMessage == null && onRetry == null)
               const AppLoadingIndicator()
             else ...[

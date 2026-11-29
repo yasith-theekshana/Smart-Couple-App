@@ -147,7 +147,7 @@
   "register": "Create account",
   "forgotPassword": "Forgot password?",
   "resetPassword": "Reset password",
-  "resetSent": "If an account exists for this email address, you\u2019ll receive a password reset link.",
+  "resetSent": "If an account exists for this email address, you’ll receive a password reset link.",
   "verifyEmail": "Verify email",
   "verifyHelp": "Open the verification link in your inbox, then return here to continue.",
   "openDemo": "Open demo workspace",
@@ -293,11 +293,11 @@
   "fuel": "Fuel",
   "leisure": "Leisure",
   "status": "Status",
-  "authStartupError": "SmartCouple couldn\u2019t connect to its authentication service.",
+  "authStartupError": "SmartCouple couldn’t connect to its authentication service.",
   "authRetry": "Try again",
   "authShowPassword": "Show password",
   "authHidePassword": "Hide password",
-  "authCheckVerification": "I\u2019ve verified my email",
+  "authCheckVerification": "I’ve verified my email",
   "authStillUnverified": "Your email is still unverified. Open the link in your inbox and try again.",
   "authVerificationSent": "Verification email sent.",
   "authResendWait": "Resend in {seconds}s",
@@ -337,9 +337,107 @@
   "privateMembership": "Membership",
   "privateCreator": "Creator",
   "privateMember": "Member",
-  "privatePartnerPending": "Your workspace is ready. You\u2019ll be able to invite your partner in the next step.",
+  "privatePartnerPending": "Your workspace is ready. You’ll be able to invite your partner in the next step.",
   "privateWorkspaceUnavailable": "This workspace is unavailable. Try loading it again.",
   "privateWorkspacePermission": "Access to this workspace was denied.",
   "privateWorkspaceFailure": "Something went wrong with your workspace. Please try again.",
-  "privateWorkspaceCreated": "Workspace created"
+  "privateWorkspaceCreated": "Workspace created",
+  "articleLibrary": "Library",
+  "articleLibrarySubtitle": "Relationship Wisdom",
+  "articleReading": "Reading",
+  "articleEnd": "End of article",
+  "articleMore": "View other articles",
+  "languageBoth": "Language / Langue",
+  "catRent": "Rent",
+  "catGroceries": "Groceries",
+  "catSubscriptions": "Subscriptions",
+  "catFuel": "Fuel",
+  "catLeisure": "Leisure",
+  "catOther": "Other",
+  "financeDashboard": "Dashboard",
+  "financeExpenses": "Expenses",
+  "financeAnalysis": "Analysis",
+  "financeAllocation": "Allocation",
+  "financeFilters": "Filters & Sorting",
+  "financeSortDate": "Sort: Date",
+  "financeSortName": "Sort: A-Z",
+  "financeTransaction": "Transaction",
+  "financeNoExpenses": "No expenses for this month",
+  "financeBudgetVsSpent": "Target Budget vs Monthly Expenses",
+  "financeMonthly": "Monthly Expenses",
+  "financeSavings": "Savings",
+  "financeStatus": "Status",
+  "financeMonth": "Month",
+  "financeBudgetLabel": "Budget",
+  "financeNoBudget": "No budget set for this month",
+  "financeOtherCurrencies": "Other currencies",
+  "financeNewTransaction": "New Transaction",
+  "financeEditTransaction": "Edit Transaction",
+  "financePaymentAmount": "Payment & Amount",
+  "financeStep1": "Step 1: category & name",
+  "financeStep2": "Step 2: who & how much",
+  "financeTransactionName": "Transaction name",
+  "financeNamePlaceholder": "E.g: Groceries",
+  "financeTransactionDate": "Transaction date",
+  "financeResponsible": "Responsible",
+  "financeContinue": "Continue",
+  "financeBack": "Back",
+  "financeConfirm": "Confirm",
+  "financeCategoryTitle": "Category",
+  "financeCategoryName": "Category name",
+  "financeCategoryPlaceholder": "E.g: Health, Wedding...",
+  "financeAddShort": "Add",
+  "shoppingMainList": "Main Shopping List",
+  "shoppingTotal": "Total",
+  "shoppingToBuy": "To Buy",
+  "shoppingBought": "Bought",
+  "shoppingNewPlaceholder": "New item (E.g: Bread)...",
+  "shoppingQty": "Qty",
+  "shoppingEmpty": "Your cart is empty",
+  "shoppingNewItem": "New Item",
+  "shoppingEditItem": "Edit Item",
+  "tasksWeek": "Weekly",
+  "tasksCreate": "Create",
+  "tasksTodo": "To do",
+  "tasksDone": "Completed",
+  "tasksDoneBadge": "Done",
+  "tasksWeekRange": "Week of {start} to {end}",
+  "@tasksWeekRange": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "tasksWeeklyTitle": "Weekly Tasks",
+  "tasksCount": "{count, plural, =1{1 task} other{{count} tasks}}",
+  "@tasksCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tasksAllClean": "All clean and tidy!",
+  "tasksClearFilter": "Clear",
+  "tasksDetails": "Task details",
+  "taskNew": "New Task",
+  "taskEdit": "Edit Task",
+  "calendarActivities": "{count, plural, =1{1 activity} other{{count} activities}}",
+  "@calendarActivities": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "calendarNoEvent": "No scheduled activities",
+  "calendarFinance": "Finance",
+  "calendarChore": "Chore",
+  "calendarSpecial": "Special",
+  "calendarNewEvent": "New Event",
+  "calendarEditEvent": "Edit Event"
 }

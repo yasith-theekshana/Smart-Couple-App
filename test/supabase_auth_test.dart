@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -362,10 +363,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(HouseholdHome), findsOneWidget);
     for (final (label, icon, table, index) in [
-      ('Finances', Icons.account_balance_wallet, HouseholdTable.expenses, 1),
-      ('Shopping', Icons.shopping_cart, HouseholdTable.shopping, 2),
-      ('Agenda', Icons.calendar_month, HouseholdTable.calendar, 3),
-      ('Household', Icons.cleaning_services, HouseholdTable.tasks, 4),
+      ('Finances', FontAwesomeIcons.wallet.data, HouseholdTable.expenses, 1),
+      ('Shopping', FontAwesomeIcons.cartShopping.data, HouseholdTable.shopping, 2),
+      ('Agenda', FontAwesomeIcons.calendarDays.data, HouseholdTable.calendar, 3),
+      ('Household', FontAwesomeIcons.broom.data, HouseholdTable.tasks, 4),
     ]) {
       final shortcut = find.descendant(
         of: find.byType(DashboardShortcutRow),

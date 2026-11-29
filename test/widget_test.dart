@@ -309,7 +309,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dinner out'));
     await tester.pumpAndSettle();
-    expect(find.text('Event details'), findsOneWidget);
+    expect(find.text('EVENT DETAILS'), findsOneWidget);
   });
 
   testWidgets('Bottom navigation opens the five primary screens', (
@@ -334,7 +334,7 @@ void main() {
     'French locale switches at runtime and translates unknown routes',
     (tester) async {
       final container = await startApp(tester, path: '/language');
-      await tester.tap(find.text('Français (FR)'));
+      await tester.tap(find.text('FRANÇAIS (FR)'));
       await container
           .read(userProfileRepositoryProvider)
           .updateProfile('test', language: 'fr');

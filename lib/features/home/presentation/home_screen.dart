@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/theme/app_theme.dart';
@@ -8,6 +9,7 @@ import '../../../core/widgets/design_system.dart';
 import '../../articles/presentation/article_screens.dart';
 import '../../profile/presentation/account_screens.dart';
 
+/// Legacy demo dashboard (non-Supabase builds and tests).
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -33,29 +35,25 @@ class HomeScreen extends ConsumerWidget {
                 : null,
             trailing: const Icon(Icons.chevron_right, color: AppColors.navy),
           ),
-        const SizedBox(height: 25),
         DashboardSectionTitle(s.responsibilities),
         DashboardShortcutRow(
           items: [
-            (s.finance, Icons.account_balance_wallet, '/finance'),
-            (s.tasks, Icons.cleaning_services, '/tasks'),
+            (s.finance, FontAwesomeIcons.wallet, '/finance'),
+            (s.tasks, FontAwesomeIcons.broom, '/tasks'),
           ],
         ),
-        const SizedBox(height: 29),
+        const SizedBox(height: 32),
         DashboardSectionTitle(s.extras),
         DashboardShortcutRow(
           items: [
-            (s.shopping, Icons.shopping_cart, '/shopping'),
-            (s.calendar, Icons.calendar_month, '/calendar'),
+            (s.shopping, FontAwesomeIcons.cartShopping, '/shopping'),
+            (s.calendar, FontAwesomeIcons.calendarDays, '/calendar'),
           ],
         ),
-        const SizedBox(height: 20),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: () => context.push('/articles'),
-            child: AppLabel(s.viewAll, color: AppColors.gold),
-          ),
+        const SizedBox(height: 32),
+        DashboardArticlesHeader(
+          title: s.articles,
+          onViewAll: () => context.push('/articles'),
         ),
         const ArticlePreview(index: 0, featured: true),
         const SizedBox(height: 20),
@@ -63,7 +61,7 @@ class HomeScreen extends ConsumerWidget {
           onTap: () => context.push('/workspace'),
           child: Row(
             children: [
-              const Icon(Icons.favorite_border, color: AppColors.gold),
+              const FaIcon(FontAwesomeIcons.heart, color: AppColors.gold),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -71,7 +69,7 @@ class HomeScreen extends ConsumerWidget {
                   style: AppTypography.heading(18),
                 ),
               ),
-              const Icon(Icons.chevron_right),
+              const FaIcon(FontAwesomeIcons.chevronRight, size: 14),
             ],
           ),
         ),
@@ -80,6 +78,8 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
+/// Greeting header: gold "BIENVENUE" (`text-[10px] tracking-[0.2em]`), the
+/// couple name (`text-xl font-serif`) and the round avatar button.
 class DashboardHeader extends StatelessWidget {
   const DashboardHeader({
     required this.greeting,
@@ -90,24 +90,32 @@ class DashboardHeader extends StatelessWidget {
   final VoidCallback onAccount;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AppLabel(context.strings.welcome, color: AppColors.gold),
-            const SizedBox(height: 3),
-            Text(greeting, style: AppTypography.heading(22)),
-          ],
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 32),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.strings.welcome.toUpperCase(),
+                style: AppTypography.label(AppColors.gold, 10, 0.2),
+              ),
+              Text(greeting, style: AppTypography.heading(20)),
+            ],
+          ),
         ),
-      ),
-      IconButton(
-        tooltip: context.strings.profile,
-        onPressed: onAccount,
-        icon: const CoupleAvatar(),
-      ),
-    ],
+        Tooltip(
+          message: context.strings.profile,
+          child: Pressable(
+            onTap: onAccount,
+            semanticLabel: context.strings.profile,
+            child: const CoupleAvatar(),
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -116,49 +124,95 @@ class DashboardSectionTitle extends StatelessWidget {
   final String title;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(left: 3, bottom: 16),
-    child: Text(
-      title.toUpperCase(),
-      style: AppTypography.heading(12)
-          .copyWith(color: AppColors.muted, letterSpacing: 1.6),
-    ),
-  );
+  Widget build(BuildContext context) => AppSectionTitle(title);
 }
 
-class DashboardShortcutRow extends StatelessWidget {
-  const DashboardShortcutRow({required this.items, super.key});
-  final List<(String, IconData, String)> items;
+/// "ARTICLES" heading with the underlined gold "VOIR TOUT" link.
+class DashboardArticlesHeader extends StatelessWidget {
+  const DashboardArticlesHeader({
+    required this.title,
+    required this.onViewAll,
+    super.key,
+  });
+  final String title;
+  final VoidCallback onViewAll;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      for (final (label, icon, path) in items) ...[
-        if (path == items.last.$3) const SizedBox(width: 12),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+    child: Row(
+      children: [
         Expanded(
-          child: AppCard(
-            border: AppColors.gold,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 24),
-            onTap: () => context.go(path),
-            child: Column(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: AppColors.field,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(icon, color: AppColors.navy, size: 21),
-                ),
-                const SizedBox(height: 13),
-                AppLabel(label),
-              ],
+          child: Text(title.toUpperCase(), style: AppTypography.section()),
+        ),
+        Pressable(
+          onTap: onViewAll,
+          semanticLabel: context.strings.viewAll,
+          child: Container(
+            padding: const EdgeInsets.only(bottom: 2),
+            decoration: const BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: AppColors.gold, width: 2),
+              ),
+            ),
+            child: AppLabel(
+              context.strings.viewAll,
+              color: AppColors.gold,
+              size: 10,
             ),
           ),
         ),
       ],
-    ],
+    ),
+  );
+}
+
+/// Two shortcut cards (`grid-cols-2 gap-3`): `border-2 border-gold p-5
+/// rounded-2xl shadow-soft active:scale-95` with a `royal/5` icon tile and
+/// an 11 px uppercase label. An optional live caption shows real data.
+class DashboardShortcutRow extends StatelessWidget {
+  const DashboardShortcutRow({
+    required this.items,
+    this.captions = const {},
+    super.key,
+  });
+  final List<(String, FaIconData, String)> items;
+  final Map<String, String> captions;
+
+  @override
+  Widget build(BuildContext context) => IntrinsicHeight(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (label, icon, path) in items) ...[
+          if (path != items.first.$3) const SizedBox(width: 12),
+          Expanded(
+            child: AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 20),
+              pressScale: 0.95,
+              onTap: () => context.go(path),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AppIconTile(icon),
+                  const SizedBox(height: 12),
+                  AppLabel(label, textAlign: TextAlign.center),
+                  if (captions[path] case final caption?) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      caption,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.label(AppColors.gray400, 9, 0.05),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    ),
   );
 }

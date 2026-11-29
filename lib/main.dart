@@ -98,7 +98,7 @@ class _SupabaseStartupState extends State<_SupabaseStartup> {
               (ref) => ref.watch(activeSupabaseAuthProvider)!,
             ),
           ],
-          child: const SmartCoupleApp(),
+          child: const SmartCoupleApp(showLaunchSplash: true),
         );
       }
       return MaterialApp(

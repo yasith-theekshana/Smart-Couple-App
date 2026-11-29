@@ -1,0 +1,754 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:intl/intl.dart';
+
+import '../../app/theme/app_theme.dart';
+import '../../core/widgets/design_system.dart';
+import 'household_actions.dart';
+import 'household_data.dart';
+
+enum _Kind { finance, chore, event }
+
+typedef _Activity = ({
+  _Kind kind,
+  HouseholdRow row,
+  String title,
+  String? who,
+  String? trailing,
+  String? time,
+});
+
+const _pink = Color(0xfff472b6);
+const _pinkLight = Color(0xfffdf2f8);
+
+/// Production shared calendar in the original layout: gold add button,
+/// month navigator, 7-column day grid with activity dots and the spring
+/// day sheet. Events come from `calendar_events`; expenses and tasks of
+/// the day are shown alongside them as in the original agenda.
+class CalendarView extends ConsumerStatefulWidget {
+  const CalendarView({super.key});
+
+  @override
+  ConsumerState<CalendarView> createState() => _CalendarViewState();
+}
+
+class _CalendarViewState extends ConsumerState<CalendarView>
+    with HouseholdActions, SingleTickerProviderStateMixin {
+  DateTime _day = DateUtils.dateOnly(DateTime.now());
+  late DateTime _month = DateTime(_day.year, _day.month);
+  late final _panel = AnimationController.unbounded(vsync: this, value: 1);
+
+  static const _spring = SpringDescription(
+    mass: 1,
+    stiffness: 220,
+    damping: 25,
+  );
+
+  void _sheet(bool open) {
+    if (AppMotion.reduced(context)) {
+      _panel.value = open ? 1 : 0;
+      return;
+    }
+    _panel.animateWith(
+      SpringSimulation(_spring, _panel.value, open ? 1 : 0, _panel.velocity),
+    );
+  }
+
+  @override
+  void dispose() {
+    _panel.dispose();
+    super.dispose();
+  }
+
+  List<_Activity> _activities(
+    DateTime day,
+    List<HouseholdRow> events,
+    List<HouseholdRow> expenses,
+    List<HouseholdRow> tasks,
+    List<WorkspacePerson> people,
+    String locale,
+  ) {
+    final s = context.strings;
+    final key = dayKey(day);
+    return [
+      for (final row in expenses.where((row) => row['spent_on'] == key))
+        (
+          kind: _Kind.finance,
+          row: row,
+          title: row['title'] as String,
+          who: personName(row['paid_by'], people, s.householdFormerMember),
+          trailing: currencyText(
+            row['amount_minor'] as int,
+            row['currency'] as String,
+            locale,
+          ),
+          time: null,
+        ),
+      for (final row in tasks.where((row) => row['due_on'] == key))
+        (
+          kind: _Kind.chore,
+          row: row,
+          title: row['title'] as String,
+          who: row['assigned_to'] == null
+              ? null
+              : personName(row['assigned_to'], people, s.householdFormerMember),
+          trailing: null,
+          time: null,
+        ),
+      for (final row in events.where((row) => eventOnDay(row, day)))
+        (
+          kind: _Kind.event,
+          row: row,
+          title: row['title'] as String,
+          who: (row['category'] as String?)?.isNotEmpty == true
+              ? row['category'] as String
+              : null,
+          trailing: null,
+          time: row['all_day'] == true
+              ? s.householdAllDay
+              : '${DateFormat.Hm(locale).format(DateTime.parse(row['starts_at'] as String).toLocal())}'
+                    ' – ${DateFormat.Hm(locale).format(DateTime.parse(row['ends_at'] as String).toLocal())}',
+        ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final eventQuery = (table: HouseholdTable.calendar, month: _month);
+    final expenseQuery = (table: HouseholdTable.expenses, month: _month);
+    const taskQuery = (table: HouseholdTable.tasks, month: null);
+    final eventState = ref.watch(householdRowsProvider(eventQuery));
+    final events = eventState.asData?.value ?? const <HouseholdRow>[];
+    final expenses =
+        ref.watch(householdRowsProvider(expenseQuery)).asData?.value ??
+        const <HouseholdRow>[];
+    final tasks =
+        ref.watch(householdRowsProvider(taskQuery)).asData?.value ??
+        const <HouseholdRow>[];
+    final people =
+        ref.watch(workspacePeopleProvider).asData?.value ??
+        const <WorkspacePerson>[];
+    final today = _activities(_day, events, expenses, tasks, people, locale);
+    final ready = ref.watch(householdScopeProvider) != null && !busy;
+
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Stack(
+          children: [
+            ListView(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+              children: [
+                AppHeader(
+                  title: s.calendar,
+                  action: Tooltip(
+                    message: s.calendarNewEvent,
+                    child: Pressable(
+                      scale: 0.9,
+                      semanticLabel: s.calendarNewEvent,
+                      onTap: ready
+                          ? () => openEditor(HouseholdTable.calendar, day: _day)
+                          : null,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.gold,
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: AppShadows.soft,
+                        ),
+                        alignment: Alignment.center,
+                        child: const FaIcon(
+                          FontAwesomeIcons.plus,
+                          size: 14,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                _MonthNavigator(
+                  label: toBeginningOfSentenceCase(
+                    DateFormat.yMMMM(locale).format(_month),
+                  ),
+                  onChange: (offset) => setState(() {
+                    _month = DateTime(_month.year, _month.month + offset);
+                    _day = _month;
+                  }),
+                ),
+                const SizedBox(height: 24),
+                if (eventState.hasError && !eventState.isLoading)
+                  HouseholdLoadFailure(
+                    onRetry: () =>
+                        ref.invalidate(householdRowsProvider(eventQuery)),
+                  ),
+                _Weekdays(locale: locale),
+                const SizedBox(height: 8),
+                _MonthGrid(
+                  month: _month,
+                  selected: _day,
+                  kinds: (day) => {
+                    for (final activity in _activities(
+                      day,
+                      events,
+                      expenses,
+                      tasks,
+                      people,
+                      locale,
+                    ))
+                      activity.kind,
+                  },
+                  onSelect: (day) {
+                    setState(() {
+                      _day = day;
+                      if (day.month != _month.month) {
+                        _month = DateTime(day.year, day.month);
+                      }
+                    });
+                    _sheet(true);
+                  },
+                ),
+                if (busy || eventState.isLoading) const AppLoadingIndicator(),
+              ],
+            ),
+            Positioned.fill(
+              top: 64,
+              child: AnimatedBuilder(
+                animation: _panel,
+                builder: (context, child) => _panel.value <= 0.001
+                    ? const SizedBox.shrink()
+                    : FractionalTranslation(
+                        translation: Offset(0, 1 - _panel.value),
+                        child: child,
+                      ),
+                child: _DaySheet(
+                  title: DateFormat.MMMMEEEEd(locale).format(_day),
+                  count: s.calendarActivities(today.length),
+                  activities: today,
+                  onClose: () => _sheet(false),
+                  onOpen: (activity) => openEditor(
+                    switch (activity.kind) {
+                      _Kind.finance => HouseholdTable.expenses,
+                      _Kind.chore => HouseholdTable.tasks,
+                      _Kind.event => HouseholdTable.calendar,
+                    },
+                    row: activity.row,
+                    day: _day,
+                  ),
+                  onDelete: busy
+                      ? null
+                      : (activity) => deleteRecord(
+                          HouseholdTable.calendar,
+                          activity.row['id'] as String,
+                        ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MonthNavigator extends StatelessWidget {
+  const _MonthNavigator({required this.label, required this.onChange});
+  final String label;
+  final ValueChanged<int> onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final material = MaterialLocalizations.of(context);
+    Widget chevron(FaIconData icon, String tooltip, int offset) => Tooltip(
+      message: tooltip,
+      child: Pressable(
+        onTap: () => onChange(offset),
+        semanticLabel: tooltip,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: FaIcon(icon, size: 14, color: AppColors.navy),
+        ),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.goldA(0.1), width: 2),
+      ),
+      child: Row(
+        children: [
+          chevron(
+            FontAwesomeIcons.chevronLeft,
+            material.previousMonthTooltip,
+            -1,
+          ),
+          Expanded(
+            child: AppLabel(label, size: 11, textAlign: TextAlign.center),
+          ),
+          chevron(FontAwesomeIcons.chevronRight, material.nextMonthTooltip, 1),
+        ],
+      ),
+    );
+  }
+}
+
+class _Weekdays extends StatelessWidget {
+  const _Weekdays({required this.locale});
+  final String locale;
+
+  @override
+  Widget build(BuildContext context) {
+    final monday = DateTime(2024, 1, 1);
+    final format = DateFormat.E(locale);
+    return Row(
+      children: [
+        for (var i = 0; i < 7; i++)
+          Expanded(
+            child: Text(
+              toBeginningOfSentenceCase(
+                format
+                    .format(monday.add(Duration(days: i)))
+                    .replaceAll('.', ''),
+              ).toUpperCase(),
+              textAlign: TextAlign.center,
+              style: AppTypography.label(AppColors.gold, 9, 0),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 6 × 7 day grid (`grid-cols-7 gap-1.5`, `h-11 rounded-xl`): selected day
+/// `bg-royal text-white shadow-lg scale-105`, others `border-4
+/// border-gold/20`, adjacent months at `royal/20`.
+class _MonthGrid extends StatelessWidget {
+  const _MonthGrid({
+    required this.month,
+    required this.selected,
+    required this.kinds,
+    required this.onSelect,
+  });
+  final DateTime month;
+  final DateTime selected;
+  final Set<_Kind> Function(DateTime) kinds;
+  final ValueChanged<DateTime> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = DateTime(month.year, month.month);
+    final start = first.subtract(Duration(days: first.weekday - 1));
+    final days = [
+      for (var i = 0; i < 42; i++)
+        DateTime(start.year, start.month, start.day + i),
+    ];
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    return GridView.count(
+      crossAxisCount: 7,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 6,
+      crossAxisSpacing: 6,
+      childAspectRatio: 0.95,
+      children: [
+        for (final day in days)
+          _DayCell(
+            day: day,
+            inMonth: day.month == month.month,
+            selected: DateUtils.isSameDay(day, selected),
+            kinds: kinds(day),
+            label: DateFormat.yMMMMEEEEd(locale).format(day),
+            onTap: () => onSelect(day),
+          ),
+      ],
+    );
+  }
+}
+
+class _DayCell extends StatelessWidget {
+  const _DayCell({
+    required this.day,
+    required this.inMonth,
+    required this.selected,
+    required this.kinds,
+    required this.label,
+    required this.onTap,
+  });
+  final DateTime day;
+  final bool inMonth;
+  final bool selected;
+  final Set<_Kind> kinds;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = selected
+        ? Colors.white
+        : inMonth
+        ? AppColors.navy
+        : AppColors.navyA(0.2);
+    Widget dot(Color color) => Container(
+      width: 4,
+      height: 4,
+      margin: const EdgeInsets.symmetric(horizontal: 1),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedScale(
+          scale: selected ? 1.05 : 1,
+          duration: AppMotion.quick,
+          child: AnimatedContainer(
+            duration: AppMotion.quick,
+            decoration: BoxDecoration(
+              color: selected ? AppColors.navy : AppColors.paper,
+              borderRadius: BorderRadius.circular(12),
+              border: selected
+                  ? null
+                  : Border.all(color: AppColors.goldA(0.2), width: 4),
+              boxShadow: selected ? AppShadows.lg : null,
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '${day.day}',
+                  style: AppTypography.body(11, text, FontWeight.w700),
+                ),
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: 4,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (kinds.contains(_Kind.finance))
+                        dot(selected ? Colors.white : AppColors.gold),
+                      if (kinds.contains(_Kind.chore))
+                        dot(selected ? AppColors.gold : AppColors.navy),
+                      if (kinds.contains(_Kind.event))
+                        dot(selected ? Colors.white : _pink),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Selected-day sheet (`bg-bgGray border-t border-gold/40 rounded-t-[40px]`)
+/// with the double handle, date heading, count and "Fermer" pill.
+class _DaySheet extends StatelessWidget {
+  const _DaySheet({
+    required this.title,
+    required this.count,
+    required this.activities,
+    required this.onClose,
+    required this.onOpen,
+    required this.onDelete,
+  });
+  final String title;
+  final String count;
+  final List<_Activity> activities;
+  final VoidCallback onClose;
+  final ValueChanged<_Activity> onOpen;
+  final ValueChanged<_Activity>? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(40)),
+        border: Border(top: BorderSide(color: AppColors.goldA(0.4))),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x261f4e79),
+            blurRadius: 36,
+            offset: Offset(0, -12),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          const SizedBox(height: 16),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppColors.goldA(0.3),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Container(
+            width: 24,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppColors.goldA(0.1),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title.toUpperCase(),
+                        style: AppTypography.heading(12)
+                            .copyWith(letterSpacing: 0.6, height: 1.25),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        count.toUpperCase(),
+                        style: AppTypography.label(
+                          AppColors.gold,
+                          8,
+                          0.1,
+                          FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Pressable(
+                  onTap: onClose,
+                  semanticLabel: s.close,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.navyA(0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          s.close.toUpperCase(),
+                          style: AppTypography.label(
+                            AppColors.navy,
+                            9,
+                            0.05,
+                            FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const FaIcon(
+                          FontAwesomeIcons.xmark,
+                          size: 9,
+                          color: AppColors.navy,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: activities.isEmpty
+                ? Opacity(
+                    opacity: 0.45,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 64),
+                      child: Column(
+                        children: [
+                          const FaIcon(
+                            FontAwesomeIcons.calendarDay,
+                            size: 36,
+                            color: AppColors.navy,
+                          ),
+                          const SizedBox(height: 16),
+                          AppLabel(s.calendarNoEvent, size: 10),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
+                    children: [
+                      for (final activity in activities)
+                        _ActivityCard(
+                          activity: activity,
+                          onTap: () => onOpen(activity),
+                          onDelete:
+                              activity.kind == _Kind.event && onDelete != null
+                              ? () => onDelete!(activity)
+                              : null,
+                        ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActivityCard extends StatelessWidget {
+  const _ActivityCard({
+    required this.activity,
+    required this.onTap,
+    required this.onDelete,
+  });
+  final _Activity activity;
+  final VoidCallback onTap;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    final (color, tint, icon, kindLabel) = switch (activity.kind) {
+      _Kind.finance => (
+        AppColors.gold,
+        AppColors.goldA(0.1),
+        FontAwesomeIcons.wallet,
+        s.calendarFinance,
+      ),
+      _Kind.chore => (
+        AppColors.navy,
+        AppColors.navyA(0.05),
+        FontAwesomeIcons.broom,
+        s.calendarChore,
+      ),
+      _Kind.event => (
+        _pink,
+        _pinkLight,
+        FontAwesomeIcons.heart,
+        s.calendarSpecial,
+      ),
+    };
+    final done =
+        activity.kind == _Kind.chore && activity.row['completed'] == true;
+    final subtitle = [?activity.who, ?activity.time, kindLabel].join(' • ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppEntrance(
+        vertical: true,
+        offset: 12,
+        duration: AppMotion.fade,
+        child: Pressable(
+          scale: 0.98,
+          onTap: onTap,
+          semanticLabel: activity.title,
+          child: Container(
+            decoration: BoxDecoration(
+              color: AppColors.paper,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.goldA(0.05), width: 2),
+              boxShadow: AppShadows.soft,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: Container(width: 4, color: color),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: tint,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        alignment: Alignment.center,
+                        child: FaIcon(icon, size: 14, color: color),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              activity.title,
+                              style:
+                                  AppTypography.body(
+                                    13,
+                                    AppColors.navy,
+                                    FontWeight.w700,
+                                  ).copyWith(
+                                    height: 1.25,
+                                    decoration: done
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
+                            ),
+                            Text(
+                              subtitle.toUpperCase(),
+                              style: AppTypography.label(AppColors.gray400, 9),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (activity.trailing != null)
+                        Text(
+                          activity.trailing!,
+                          style:
+                              AppTypography.body(
+                                12,
+                                AppColors.navy,
+                                FontWeight.w700,
+                              ).copyWith(
+                                fontFeatures: const [
+                                  FontFeature.liningFigures(),
+                                ],
+                              ),
+                        ),
+                      if (onDelete != null)
+                        Tooltip(
+                          message: s.householdDelete,
+                          child: Pressable(
+                            onTap: onDelete,
+                            semanticLabel: s.householdDelete,
+                            child: const Padding(
+                              padding: EdgeInsets.all(8),
+                              child: FaIcon(
+                                FontAwesomeIcons.trashCan,
+                                size: 10,
+                                color: AppColors.gray300,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

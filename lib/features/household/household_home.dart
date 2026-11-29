@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme/app_theme.dart';
@@ -8,8 +9,11 @@ import '../articles/presentation/published_article_screens.dart';
 import '../couple/application/partner_invitation_providers.dart';
 import '../home/presentation/home_screen.dart';
 import '../profile/application/supabase_profile_providers.dart';
+import '../profile/presentation/account_screens.dart';
 import 'household_data.dart';
 
+/// Production dashboard in the original SmartCouple layout, showing the
+/// signed-in member's real workspace and household data.
 class HouseholdHome extends ConsumerWidget {
   const HouseholdHome({super.key});
 
@@ -23,37 +27,68 @@ class HouseholdHome extends ConsumerWidget {
     final partner = workspace.hasPartner
         ? ref.watch(connectedPartnerNameProvider).asData?.value
         : null;
+    final ownName = profile?.uid == scope.session.uid
+        ? profile!.username
+        : null;
+    final greeting = switch ((ownName, partner)) {
+      (final own?, final other?) => '$own & $other',
+      (final own?, null) => own,
+      _ => workspace.name,
+    };
     final now = DateTime.now();
     final month = DateTime(now.year, now.month);
+    final locale = Localizations.localeOf(context).toLanguageTag();
+
+    String? caption(HouseholdTable table) {
+      final rows = ref
+          .watch(
+            householdRowsProvider((
+              table: table,
+              month:
+                  table == HouseholdTable.expenses ||
+                      table == HouseholdTable.calendar
+                  ? month
+                  : null,
+            )),
+          )
+          .asData
+          ?.value;
+      if (rows == null) return null;
+      return switch (table) {
+        HouseholdTable.expenses when rows.isNotEmpty =>
+          currencyTotals(rows).entries
+              .map((entry) => currencyText(entry.value, entry.key, locale))
+              .join(' · '),
+        HouseholdTable.expenses => null,
+        HouseholdTable.shopping || HouseholdTable.tasks =>
+          '${s.householdPending} ${rows.where((row) => row['completed'] != true).length}',
+        HouseholdTable.calendar =>
+          '${s.householdUpcoming} ${rows.where((row) => eventIsUpcoming(row, now)).length}',
+        HouseholdTable.budgets => null,
+      };
+    }
+
+    final captions = {
+      '/finance': ?caption(HouseholdTable.expenses),
+      '/tasks': ?caption(HouseholdTable.tasks),
+      '/shopping': ?caption(HouseholdTable.shopping),
+      '/calendar': ?caption(HouseholdTable.calendar),
+    };
+    final articles = relationshipArticlesEnabled
+        ? ref.watch(publishedArticlesProvider(null)).asData?.value
+        : null;
+
     return AppPage(
       children: [
         DashboardHeader(
-          greeting: profile?.uid == scope.session.uid
-              ? profile!.username
-              : workspace.name,
-          onAccount: () => context.go('/account/profile'),
+          greeting: greeting,
+          onAccount: () => showProfileSheet(context),
         ),
-        const SizedBox(height: 16),
-        AppCard(
+        _WorkspaceCard(
+          name: workspace.name,
+          partner: partner,
+          members: workspace.memberCount,
           onTap: () => context.go('/workspace'),
-          child: Row(
-            children: [
-              const Icon(Icons.favorite_border, color: AppColors.gold),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AppLabel(s.workspace),
-                    Text(workspace.name, style: AppTypography.heading(18)),
-                    if (partner != null) Text('${s.partner}: $partner'),
-                    Text('${workspace.memberCount} / 2'),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right, color: AppColors.navy),
-            ],
-          ),
         ),
         if (!workspace.hasPartner &&
             workspace.isCreator(scope.session.uid)) ...[
@@ -63,81 +98,96 @@ class HouseholdHome extends ConsumerWidget {
             onPressed: () => context.go('/workspace/invite'),
           ),
         ],
-        const SizedBox(height: 25),
+        const SizedBox(height: 32),
         DashboardSectionTitle(s.responsibilities),
         DashboardShortcutRow(
+          captions: captions,
           items: [
-            (s.finance, Icons.account_balance_wallet, '/finance'),
-            (s.tasks, Icons.cleaning_services, '/tasks'),
+            (s.finance, FontAwesomeIcons.wallet, '/finance'),
+            (s.tasks, FontAwesomeIcons.broom, '/tasks'),
           ],
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 32),
         DashboardSectionTitle(s.extras),
         DashboardShortcutRow(
+          captions: captions,
           items: [
-            (s.shopping, Icons.shopping_cart, '/shopping'),
-            (s.calendar, Icons.calendar_month, '/calendar'),
+            (s.shopping, FontAwesomeIcons.cartShopping, '/shopping'),
+            (s.calendar, FontAwesomeIcons.calendarDays, '/calendar'),
           ],
         ),
-        for (final (table, label, path) in [
-          (HouseholdTable.expenses, s.householdFinance, '/finance'),
-          (HouseholdTable.shopping, s.householdShopping, '/shopping'),
-          (HouseholdTable.calendar, s.householdCalendar, '/calendar'),
-          (HouseholdTable.tasks, s.householdTasks, '/tasks'),
-        ])
-          AppCard(
-            child: ListTile(
-              title: Text(label),
-              subtitle: ref
-                  .watch(
-                    householdRowsProvider((
-                      table: table,
-                      month:
-                          table == HouseholdTable.expenses ||
-                              table == HouseholdTable.calendar
-                          ? month
-                          : null,
-                    )),
-                  )
-                  .when(
-                    data: (rows) => Text(switch (table) {
-                      HouseholdTable.expenses when rows.isNotEmpty =>
-                        currencyTotals(rows).entries
-                            .map(
-                              (entry) => currencyText(
-                                entry.value,
-                                entry.key,
-                                Localizations.localeOf(context).toLanguageTag(),
-                              ),
-                            )
-                            .join(' · '),
-                      HouseholdTable.shopping || HouseholdTable.tasks =>
-                        '${s.householdPending} ${rows.where((row) => row['completed'] != true).length}',
-                      HouseholdTable.calendar =>
-                        '${s.householdUpcoming} ${rows.where((row) => eventIsUpcoming(row, now)).length}',
-                      _ => s.householdEmpty,
-                    }),
-                    loading: () => const LinearProgressIndicator(),
-                    error: (_, _) => Text(s.householdLoadError),
-                  ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.go(path),
-            ),
+        if (articles != null && articles.isNotEmpty) ...[
+          const SizedBox(height: 32),
+          DashboardArticlesHeader(
+            title: s.articles,
+            onViewAll: () => context.push('/articles'),
           ),
-        if (relationshipArticlesEnabled) ...[
-          const SizedBox(height: 16),
-          DashboardSectionTitle(s.articles),
-          for (final article
-              in (ref.watch(publishedArticlesProvider(null)).asData?.value ??
-                      const [])
-                  .take(2))
-            PublishedArticlePreview(article),
-          TextButton(
-            onPressed: () => context.push('/articles'),
-            child: Text(s.viewAll),
-          ),
+          PublishedArticlePreview(articles.first),
         ],
       ],
+    );
+  }
+}
+
+/// Workspace summary in the original card style.
+class _WorkspaceCard extends StatelessWidget {
+  const _WorkspaceCard({
+    required this.name,
+    required this.partner,
+    required this.members,
+    required this.onTap,
+  });
+  final String name;
+  final String? partner;
+  final int members;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          AppIconTile(
+            FontAwesomeIcons.heart,
+            color: AppColors.gold,
+            background: AppColors.goldA(0.1),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppLabel(s.workspace, color: AppColors.gold, size: 9),
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.heading(16),
+                ),
+                if (partner != null)
+                  Text(
+                    '${s.partner}: $partner',
+                    style: AppTypography.body(
+                      11,
+                      AppColors.gray400,
+                      FontWeight.w600,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          AppPill('$members / 2', icon: FontAwesomeIcons.user),
+          const SizedBox(width: 8),
+          const FaIcon(
+            FontAwesomeIcons.chevronRight,
+            size: 12,
+            color: AppColors.navy,
+          ),
+        ],
+      ),
     );
   }
 }

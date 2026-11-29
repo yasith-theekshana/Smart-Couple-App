@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/design_system.dart';
+import '../theme/app_theme.dart';
 import '../../core/widgets/error_screen.dart';
 import '../../features/articles/presentation/article_screens.dart';
 import '../../features/articles/presentation/published_article_screens.dart';
@@ -309,7 +310,31 @@ class _WorkspaceShell extends ConsumerWidget {
         if (!didPop && shell.currentIndex != 0) shell.goBranch(0);
       },
       child: Scaffold(
-        body: shell,
+        body: Column(
+          children: [
+            // The reference paints the status bar area in cream.
+            ColoredBox(
+              color: AppColors.cream,
+              child: SizedBox(
+                height: MediaQuery.paddingOf(context).top,
+                width: double.infinity,
+              ),
+            ),
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                // Each tab replays the original entrance when selected: Home
+                // slides in from the left, modules from the right.
+                child: AppEntrance(
+                  trigger: shell.currentIndex,
+                  offset: shell.currentIndex == 0 ? -20 : 20,
+                  child: shell,
+                ),
+              ),
+            ),
+          ],
+        ),
         bottomNavigationBar: AppBottomNavigation(
           index: shell.currentIndex,
           onSelect: (index) => shell.goBranch(index),

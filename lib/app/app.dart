@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants/app_constants.dart';
 import '../core/services/demo_state.dart';
+import '../core/widgets/brand.dart';
 import '../features/authentication/application/supabase_auth_repository.dart';
 import '../features/authentication/application/auth_repository.dart';
 import '../features/profile/application/profile_providers.dart';
@@ -12,7 +14,10 @@ import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 
 class SmartCoupleApp extends ConsumerWidget {
-  const SmartCoupleApp({super.key});
+  const SmartCoupleApp({this.showLaunchSplash = false, super.key});
+
+  /// Plays the original 2 s brand splash on cold start.
+  final bool showLaunchSplash;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -32,6 +37,19 @@ class SmartCoupleApp extends ConsumerWidget {
           : Locale(profile.preferredLanguage),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.dark,
+          statusBarBrightness: Brightness.light,
+          systemNavigationBarColor: AppColors.cream,
+          systemNavigationBarIconBrightness: Brightness.dark,
+        ),
+        child: LaunchSplash(
+          enabled: showLaunchSplash,
+          child: child ?? const SizedBox.shrink(),
+        ),
+      ),
     );
   }
 }

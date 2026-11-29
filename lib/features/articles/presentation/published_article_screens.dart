@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../core/widgets/design_system.dart';
 import '../../couple/application/partner_invitation_providers.dart';
 import '../../household/household_data.dart';
+import 'article_cards.dart';
 
 const relationshipArticlesEnabled = bool.fromEnvironment(
   'ENABLE_RELATIONSHIP_ARTICLES',
@@ -23,7 +26,7 @@ final publishedArticlesProvider = FutureProvider.autoDispose
         return client!
             .from('relationship_articles')
             .select(
-              'id,title_fr,title_en,summary_fr,summary_en,content_fr,content_en,category,cover_image_url',
+              'id,title_fr,title_en,summary_fr,summary_en,content_fr,content_en,category,cover_image_url,published_at',
             )
             .eq('status', 'published')
             .eq('id', articleId)
@@ -33,7 +36,9 @@ final publishedArticlesProvider = FutureProvider.autoDispose
       for (var offset = 0; ; offset += 100) {
         final page = await client!
             .from('relationship_articles')
-            .select('id,title_fr,title_en,summary_fr,summary_en,category')
+            .select(
+              'id,title_fr,title_en,summary_fr,summary_en,category,cover_image_url,published_at',
+            )
             .eq('status', 'published')
             .order('published_at', ascending: false)
             .order('id')
@@ -43,7 +48,8 @@ final publishedArticlesProvider = FutureProvider.autoDispose
       }
     }, retry: (_, _) => null);
 
-String _translation(Map<String, dynamic> article, String field, String locale) {
+/// Localised article field with the French fallback.
+String articleText(Map<String, dynamic> article, String field, String locale) {
   final english = article['${field}_en'] as String?;
   if (locale == 'en' && english != null && english.trim().isNotEmpty) {
     return english;
@@ -51,6 +57,29 @@ String _translation(Map<String, dynamic> article, String field, String locale) {
   return article['${field}_fr'] as String;
 }
 
+String _publishedDate(Map<String, dynamic> article, BuildContext context) {
+  final value = DateTime.tryParse(article['published_at'] as String? ?? '');
+  if (value == null) return '';
+  return DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag())
+      .format(value.toLocal());
+}
+
+/// Dashboard preview of the newest published article.
+class PublishedArticlePreview extends StatelessWidget {
+  const PublishedArticlePreview(this.article, {super.key});
+  final Map<String, dynamic> article;
+
+  @override
+  Widget build(BuildContext context) => FeaturedArticleCard(
+    title: articleText(article, 'title', context.languageCode),
+    excerpt: articleText(article, 'summary', context.languageCode),
+    category: article['category'] as String,
+    image: articleCoverImage(article['cover_image_url'] as String?),
+    onTap: () => context.push('/articles/${article['id']}'),
+  );
+}
+
+/// Original "Bibliothèque" article library connected to published articles.
 class PublishedArticleLibrary extends ConsumerStatefulWidget {
   const PublishedArticleLibrary({super.key});
 
@@ -74,67 +103,147 @@ class _PublishedArticleLibraryState
     final category = categories.contains(_category) ? _category : null;
     void refresh() => ref.invalidate(publishedArticlesProvider(null));
     return Scaffold(
-      body: AppPage(
+      body: Column(
         children: [
-          AppHeader(
+          ArticleTopBar(
+            backLabel: s.back,
             title: s.articles,
-            onBack: () => context.go('/'),
-            action: IconButton(
-              onPressed: refresh,
-              icon: const Icon(Icons.refresh),
-              tooltip: s.authRetry,
+            onBack: () => context.canPop() ? context.pop() : context.go('/'),
+            action: Tooltip(
+              message: s.authRetry,
+              child: Pressable(
+                onTap: refresh,
+                semanticLabel: s.authRetry,
+                child: const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: FaIcon(
+                    FontAwesomeIcons.arrowsRotate,
+                    size: 14,
+                    color: AppColors.gold,
+                  ),
+                ),
+              ),
             ),
           ),
-          if (categories.isNotEmpty)
-            Wrap(
-              spacing: 8,
-              children: [
-                ChoiceChip(
-                  label: Text(s.householdAll),
-                  selected: category == null,
-                  onSelected: (_) => setState(() => _category = null),
-                ),
-                for (final option in categories)
-                  ChoiceChip(
-                    label: Text(option),
-                    selected: category == option,
-                    onSelected: (_) => setState(() => _category = option),
+          Expanded(
+            child: AppEntrance(
+              vertical: true,
+              child: RefreshIndicator(
+                color: AppColors.gold,
+                onRefresh: () async => refresh(),
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    24,
+                    24,
+                    96 + MediaQuery.paddingOf(context).bottom,
                   ),
-              ],
+                  children: [
+                    Text(s.articleLibrary, style: AppTypography.heading(24)),
+                    const SizedBox(height: 8),
+                    Text(
+                      s.articleLibrarySubtitle.toUpperCase(),
+                      style: AppTypography.label(AppColors.gray400, 10, 0.2),
+                    ),
+                    const SizedBox(height: 32),
+                    if (categories.length > 1) ...[
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _CategoryChip(
+                              label: s.householdAll,
+                              selected: category == null,
+                              onTap: () => setState(() => _category = null),
+                            ),
+                            for (final option in categories)
+                              _CategoryChip(
+                                label: option,
+                                selected: category == option,
+                                onTap: () => setState(() => _category = option),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                    ],
+                    if (state.isLoading) const AppLoadingIndicator(),
+                    if (state.hasError)
+                      AppButton(s.authRetry, onPressed: refresh),
+                    if (state.hasValue && articles.isEmpty)
+                      AppEmptyState(
+                        message: s.householdNoArticles,
+                        faIcon: FontAwesomeIcons.bookOpen,
+                      ),
+                    for (final article in articles)
+                      if (category == null || article['category'] == category)
+                        ArticleListTile(
+                          title: articleText(
+                            article,
+                            'title',
+                            context.languageCode,
+                          ),
+                          category: article['category'] as String,
+                          meta: _publishedDate(article, context),
+                          image: articleCoverImage(
+                            article['cover_image_url'] as String?,
+                          ),
+                          onTap: () =>
+                              context.push('/articles/${article['id']}'),
+                        ),
+                  ],
+                ),
+              ),
             ),
-          if (state.isLoading) const AppLoadingIndicator(),
-          if (state.hasError) AppButton(s.authRetry, onPressed: refresh),
-          if (state.hasValue && articles.isEmpty) Text(s.householdEmpty),
-          for (final article in articles)
-            if (category == null || article['category'] == category)
-              PublishedArticlePreview(article),
+          ),
         ],
       ),
     );
   }
 }
 
-class PublishedArticlePreview extends StatelessWidget {
-  const PublishedArticlePreview(this.article, {super.key});
-  final Map<String, dynamic> article;
+class _CategoryChip extends StatelessWidget {
+  const _CategoryChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    onTap: () => context.push('/articles/${article['id']}'),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AppLabel(article['category'] as String),
-        Text(
-          _translation(article, 'title', context.languageCode),
-          style: AppTypography.heading(18),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: Semantics(
+      selected: selected,
+      child: Pressable(
+        onTap: onTap,
+        semanticLabel: label,
+        child: AnimatedContainer(
+          duration: AppMotion.quick,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.navy : AppColors.paper,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? AppColors.navy : AppColors.goldA(0.2),
+              width: 2,
+            ),
+            boxShadow: selected ? AppShadows.md : null,
+          ),
+          child: AppLabel(
+            label,
+            size: 9,
+            color: selected ? Colors.white : AppColors.navy,
+          ),
         ),
-        Text(_translation(article, 'summary', context.languageCode)),
-      ],
+      ),
     ),
   );
 }
 
+/// Original reader layout connected to one published article.
 class PublishedArticleDetail extends ConsumerWidget {
   const PublishedArticleDetail(this.id, {super.key});
   final String id;
@@ -144,53 +253,181 @@ class PublishedArticleDetail extends ConsumerWidget {
     final s = context.strings;
     final state = ref.watch(publishedArticlesProvider(id));
     final article = state.asData?.value.firstOrNull;
-    final cover = Uri.tryParse((article?['cover_image_url'] as String?) ?? '');
+    void back() => context.canPop() ? context.pop() : context.go('/articles');
+    final locale = context.languageCode;
     return Scaffold(
-      body: AppPage(
+      body: Column(
         children: [
-          AppHeader(
-            title: s.articles,
-            onBack: () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/articles');
-              }
-            },
+          ArticleTopBar(
+            backLabel: s.articleLibrary,
+            title: s.articleReading,
+            onBack: back,
           ),
-          if (state.isLoading) const AppLoadingIndicator(),
-          if (state.hasError)
-            AppButton(
-              s.authRetry,
-              onPressed: () => ref.invalidate(publishedArticlesProvider(id)),
-            ),
-          if (state.hasValue && article == null) Text(s.householdEmpty),
-          if (article != null) ...[
-            if (cover != null &&
-                cover.scheme == 'https' &&
-                cover.host.isNotEmpty &&
-                cover.userInfo.isEmpty)
-              Image.network(
-                cover.toString(),
-                height: 190,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.only(
+                bottom: 96 + MediaQuery.paddingOf(context).bottom,
               ),
-            AppLabel(article['category'] as String, color: AppColors.gold),
-            Text(
-              _translation(article, 'title', context.languageCode),
-              style: AppTypography.heading(24),
+              children: [
+                if (state.isLoading) const AppLoadingIndicator(),
+                if (state.hasError)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: AppButton(
+                      s.authRetry,
+                      onPressed: () =>
+                          ref.invalidate(publishedArticlesProvider(id)),
+                    ),
+                  ),
+                if (state.hasValue && article == null)
+                  AppEmptyState(
+                    message: s.householdEmpty,
+                    faIcon: FontAwesomeIcons.bookOpen,
+                  ),
+                if (article != null)
+                  AppEntrance(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ArticleHero(
+                          title: articleText(article, 'title', locale),
+                          category: article['category'] as String,
+                          image: articleCoverImage(
+                            article['cover_image_url'] as String?,
+                          ),
+                        ),
+                        const SizedBox(height: 32),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_publishedDate(article, context).isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.only(bottom: 24),
+                                  margin: const EdgeInsets.only(bottom: 24),
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      bottom: BorderSide(
+                                        color: AppColors.goldA(0.1),
+                                      ),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      AppLabel(
+                                        s.articleReading,
+                                        color: AppColors.gray400,
+                                        size: 10,
+                                      ),
+                                      const SizedBox(width: 16),
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: const BoxDecoration(
+                                          color: AppColors.gold,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      AppLabel(
+                                        _publishedDate(article, context),
+                                        color: AppColors.gray400,
+                                        size: 10,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              Container(
+                                padding: const EdgeInsets.fromLTRB(24, 4, 0, 4),
+                                decoration: const BoxDecoration(
+                                  border: Border(
+                                    left: BorderSide(
+                                      color: AppColors.gold,
+                                      width: 4,
+                                    ),
+                                  ),
+                                ),
+                                child: Text(
+                                  articleText(article, 'summary', locale),
+                                  style:
+                                      AppTypography.heading(
+                                        18,
+                                        AppColors.navyA(0.7),
+                                      ).copyWith(
+                                        fontStyle: FontStyle.italic,
+                                        fontWeight: FontWeight.w400,
+                                        fontVariations: const [
+                                          FontVariation.weight(400),
+                                        ],
+                                        height: 1.6,
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(height: 24),
+                              MarkdownBody(
+                                data: articleText(article, 'content', locale),
+                                selectable: true,
+                                imageBuilder: (_, _, _) =>
+                                    const SizedBox.shrink(),
+                                styleSheet: _readerStyle(context),
+                              ),
+                              const SizedBox(height: 32),
+                              Center(
+                                child: AppLabel(
+                                  s.articleEnd,
+                                  color: AppColors.gray300,
+                                  size: 10,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Center(
+                                child: AppButton(
+                                  s.articleMore,
+                                  onPressed: back,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
-            const SizedBox(height: 10),
-            Text(_translation(article, 'summary', context.languageCode)),
-            const SizedBox(height: 16),
-            MarkdownBody(
-              data: _translation(article, 'content', context.languageCode),
-              selectable: true,
-              imageBuilder: (_, _, _) => const SizedBox.shrink(),
-            ),
-          ],
+          ),
         ],
+      ),
+    );
+  }
+
+  MarkdownStyleSheet _readerStyle(BuildContext context) {
+    final body = AppTypography.body(
+      14,
+      AppColors.gray500,
+    ).copyWith(height: 1.625);
+    return MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+      p: body,
+      listBullet: body,
+      blockSpacing: 16,
+      h1: AppTypography.heading(22),
+      h2: AppTypography.heading(20),
+      h3: AppTypography.heading(18),
+      strong: body.copyWith(fontWeight: FontWeight.w700, color: AppColors.navy),
+      blockquote: AppTypography.heading(20)
+          .copyWith(fontStyle: FontStyle.italic, height: 1.6),
+      blockquoteDecoration: BoxDecoration(
+        border: Border.symmetric(
+          horizontal: BorderSide(color: AppColors.goldA(0.1)),
+        ),
+      ),
+      blockquotePadding: const EdgeInsets.symmetric(
+        vertical: 40,
+        horizontal: 16,
+      ),
+      a: body.copyWith(
+        color: AppColors.gold,
+        decoration: TextDecoration.underline,
       ),
     );
   }
