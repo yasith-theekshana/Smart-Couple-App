@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -19,6 +20,8 @@ import 'l10n/app_localizations.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Draw behind the system bars so the original cream status band shows.
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   configureErrorHandling();
   runApp(const _SupabaseStartup());
 }

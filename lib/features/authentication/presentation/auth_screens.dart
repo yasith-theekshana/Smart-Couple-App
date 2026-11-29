@@ -64,32 +64,28 @@ class WelcomeScreen extends StatelessWidget {
     return Scaffold(
       body: AppPage(
         children: [
-          const SizedBox(height: 30),
-          const Icon(Icons.favorite, color: AppColors.gold, size: 48),
-          const SizedBox(height: 14),
-          Text(
-            'SmartCouple',
-            textAlign: TextAlign.center,
-            style: AppTypography.heading(39),
-          ),
-          const SizedBox(height: 9),
-          Center(child: AppLabel(s.tagline, color: AppColors.gold)),
-          const SizedBox(height: 26),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Image.asset(
-              'assets/images/couple.jpg',
-              height: 170,
-              fit: BoxFit.cover,
+          const SizedBox(height: 32),
+          const BrandMark(animate: true),
+          const SizedBox(height: 32),
+          Container(
+            height: 170,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: AppColors.gold, width: 2),
+              boxShadow: AppShadows.soft,
             ),
+            clipBehavior: Clip.antiAlias,
+            child: Image.asset('assets/images/couple.jpg', fit: BoxFit.cover),
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 32),
           AppButton(s.login, onPressed: () => context.push('/login')),
+          const SizedBox(height: 12),
           AppButton(
             s.register,
             outlined: true,
             onPressed: () => context.push('/register'),
           ),
+          const SizedBox(height: 8),
           TextButton(
             onPressed: () => context.push('/language'),
             child: Text(s.language),

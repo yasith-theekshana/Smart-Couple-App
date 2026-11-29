@@ -96,7 +96,7 @@ class _ShoppingViewState extends ConsumerState<ShoppingView>
           ),
           const SizedBox(height: 16),
           _ActionTile(
-            icon: FontAwesomeIcons.trashCan,
+            icon: FontAwesomeIcons.solidTrashCan,
             label: s.householdClear,
             danger: true,
             onTap: !ready || completed == 0
@@ -657,7 +657,7 @@ class _ItemCard extends StatelessWidget {
                             onTap: enabled ? onEdit : null,
                           ),
                           _IconAction(
-                            icon: FontAwesomeIcons.trashCan,
+                            icon: FontAwesomeIcons.solidTrashCan,
                             label: s.householdDelete,
                             color: AppColors.gray200,
                             onTap: enabled ? onDelete : null,

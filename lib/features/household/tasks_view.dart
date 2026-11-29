@@ -203,7 +203,7 @@ class _TasksViewState extends ConsumerState<TasksView> with HouseholdActions {
         final due = row['due_on'] as String?;
         final details = [
           (
-            FontAwesomeIcons.user,
+            FontAwesomeIcons.solidUser,
             s.householdAssignee,
             row['assigned_to'] == null
                 ? s.householdUnassigned
@@ -221,7 +221,7 @@ class _TasksViewState extends ConsumerState<TasksView> with HouseholdActions {
                 : DateFormat.yMMMMd(locale).format(DateTime.parse(due)),
           ),
           (
-            FontAwesomeIcons.flag,
+            FontAwesomeIcons.solidFlag,
             s.householdPriority,
             _priority(row['priority'] as String),
           ),
@@ -338,7 +338,7 @@ class _ViewButtons extends StatelessWidget {
       ),
       (FontAwesomeIcons.plus, s.tasksCreate, false, onCreate),
       (
-        FontAwesomeIcons.clock,
+        FontAwesomeIcons.solidClock,
         s.tasksTodo,
         selected == _TaskView.upcoming,
         () => onSelect(_TaskView.upcoming),
@@ -511,7 +511,7 @@ class _MemberTile extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: const FaIcon(
-                  FontAwesomeIcons.user,
+                  FontAwesomeIcons.solidUser,
                   size: 12,
                   color: Colors.white,
                 ),

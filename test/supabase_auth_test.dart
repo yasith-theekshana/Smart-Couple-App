@@ -8,6 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:smart_couple/app/app.dart';
+import 'package:smart_couple/features/household/calendar_view.dart';
+import 'package:smart_couple/features/household/finance_view.dart';
+import 'package:smart_couple/features/household/shopping_view.dart';
+import 'package:smart_couple/features/household/tasks_view.dart';
 import 'package:smart_couple/app/router/app_router.dart';
 import 'package:smart_couple/features/authentication/application/auth_repository.dart';
 import 'package:smart_couple/features/authentication/application/supabase_auth_repository.dart';
@@ -364,8 +368,18 @@ void main() {
     expect(find.byType(HouseholdHome), findsOneWidget);
     for (final (label, icon, table, index) in [
       ('Finances', FontAwesomeIcons.wallet.data, HouseholdTable.expenses, 1),
-      ('Shopping', FontAwesomeIcons.cartShopping.data, HouseholdTable.shopping, 2),
-      ('Agenda', FontAwesomeIcons.calendarDays.data, HouseholdTable.calendar, 3),
+      (
+        'Shopping',
+        FontAwesomeIcons.cartShopping.data,
+        HouseholdTable.shopping,
+        2,
+      ),
+      (
+        'Agenda',
+        FontAwesomeIcons.solidCalendarDays.data,
+        HouseholdTable.calendar,
+        3,
+      ),
       ('Household', FontAwesomeIcons.broom.data, HouseholdTable.tasks, 4),
     ]) {
       final shortcut = find.descendant(
@@ -378,6 +392,16 @@ void main() {
       expect(
         tester.widget<HouseholdScreen>(find.byType(HouseholdScreen)).table,
         table,
+      );
+      // Each production module renders its original-design screen.
+      expect(
+        find.byType(switch (table) {
+          HouseholdTable.expenses || HouseholdTable.budgets => FinanceView,
+          HouseholdTable.shopping => ShoppingView,
+          HouseholdTable.tasks => TasksView,
+          HouseholdTable.calendar => CalendarView,
+        }),
+        findsOneWidget,
       );
       expect(
         tester

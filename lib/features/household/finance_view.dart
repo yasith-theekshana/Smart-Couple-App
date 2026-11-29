@@ -176,7 +176,7 @@ class _FinanceViewState extends ConsumerState<FinanceView>
                     child: const Padding(
                       padding: EdgeInsets.all(8),
                       child: FaIcon(
-                        FontAwesomeIcons.penToSquare,
+                        FontAwesomeIcons.solidPenToSquare,
                         size: 12,
                         color: AppColors.gray300,
                       ),
@@ -205,6 +205,7 @@ class _FinanceViewState extends ConsumerState<FinanceView>
                 totals: currencyTotals(
                   rows.where((row) => row['paid_by'] == person.id),
                 ),
+                currency: primary,
                 locale: locale,
               ),
             ),
@@ -464,6 +465,7 @@ class _FinanceViewState extends ConsumerState<FinanceView>
                       onPressed: () =>
                           openEditor(HouseholdTable.budgets, day: _month),
                     ),
+                    const SizedBox(height: 24),
                   ],
                 )
               : null,
@@ -764,11 +766,13 @@ class _MemberCard extends StatelessWidget {
     required this.name,
     required this.accent,
     required this.totals,
+    required this.currency,
     required this.locale,
   });
   final String name;
   final Color accent;
   final Map<String, int> totals;
+  final String currency;
   final String locale;
 
   @override
@@ -787,7 +791,11 @@ class _MemberCard extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
-              child: FaIcon(FontAwesomeIcons.user, size: 12, color: accent),
+              child: FaIcon(
+                FontAwesomeIcons.solidUser,
+                size: 12,
+                color: accent,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -802,7 +810,7 @@ class _MemberCard extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         if (totals.isEmpty)
-          _BigAmount.minor(0, 'EUR', locale)
+          _BigAmount.minor(0, currency, locale)
         else
           for (final entry in totals.entries)
             _BigAmount.minor(entry.value, entry.key, locale),
@@ -917,7 +925,7 @@ class _ExpenseRow extends StatelessWidget {
                     child: const Padding(
                       padding: EdgeInsets.all(6),
                       child: FaIcon(
-                        FontAwesomeIcons.trashCan,
+                        FontAwesomeIcons.solidTrashCan,
                         size: 10,
                         color: AppColors.gray300,
                       ),

@@ -39,7 +39,7 @@ class SmartCoupleApp extends ConsumerWidget {
       supportedLocales: AppLocalizations.supportedLocales,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
+          statusBarColor: AppColors.cream,
           statusBarIconBrightness: Brightness.dark,
           statusBarBrightness: Brightness.light,
           systemNavigationBarColor: AppColors.cream,
@@ -47,7 +47,22 @@ class SmartCoupleApp extends ConsumerWidget {
         ),
         child: LaunchSplash(
           enabled: showLaunchSplash,
-          child: child ?? const SizedBox.shrink(),
+          child: Stack(
+            children: [
+              child ?? const SizedBox.shrink(),
+              // The reference paints the status bar band in cream on every
+              // screen.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: MediaQuery.paddingOf(context).top,
+                child: const IgnorePointer(
+                  child: ColoredBox(color: AppColors.cream),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

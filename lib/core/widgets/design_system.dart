@@ -799,7 +799,7 @@ Future<T?> showAppSheet<T>({
   required WidgetBuilder builder,
   double topBorder = 4,
   bool dismissible = true,
-}) => Navigator.of(context).push<T>(
+}) => Navigator.of(context, rootNavigator: true).push<T>(
   _AppSheetRoute<T>(
     builder: builder,
     topBorder: topBorder,
@@ -884,6 +884,7 @@ class _AppSheetRoute<T> extends PopupRoute<T> {
                 clipBehavior: Clip.antiAlias,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
+                    color: AppColors.paper,
                     border: Border(
                       top: BorderSide(color: AppColors.gold, width: topBorder),
                     ),
@@ -1049,10 +1050,10 @@ class AppBottomNavigation extends StatelessWidget {
   final ValueChanged<int> onSelect;
 
   static const icons = [
-    FontAwesomeIcons.house,
+    FontAwesomeIcons.solidHouse,
     FontAwesomeIcons.wallet,
     FontAwesomeIcons.cartShopping,
-    FontAwesomeIcons.calendarDays,
+    FontAwesomeIcons.solidCalendarDays,
     FontAwesomeIcons.broom,
   ];
 
@@ -1217,7 +1218,7 @@ Future<bool> confirmDelete(BuildContext context, {String? message}) async {
         context: context,
         builder: (context) => AppDialog(
           title: s.delete,
-          icon: FontAwesomeIcons.trashCan,
+          icon: FontAwesomeIcons.solidTrashCan,
           actions: [
             AppButton(
               s.cancel,

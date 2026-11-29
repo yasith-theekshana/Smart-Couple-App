@@ -46,7 +46,7 @@ mixin HouseholdActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           context: context,
           builder: (context) => AppDialog(
             title: action ?? s.householdDelete,
-            icon: FontAwesomeIcons.trashCan,
+            icon: FontAwesomeIcons.solidTrashCan,
             actions: [
               AppButton(
                 s.cancel,

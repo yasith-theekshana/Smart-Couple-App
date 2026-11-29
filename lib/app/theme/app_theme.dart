@@ -292,6 +292,27 @@ abstract final class AppTheme {
         ),
       ),
       dividerTheme: DividerThemeData(color: AppColors.goldA(0.1)),
+      // Reference modal: `rounded-[40px] border-4 border-gold` over `royal/80`.
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.paper,
+        surfaceTintColor: Colors.transparent,
+        barrierColor: AppColors.navyA(0.8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(40),
+          side: const BorderSide(color: AppColors.gold, width: 4),
+        ),
+        titleTextStyle: AppTypography.heading(20),
+        contentTextStyle: AppTypography.body(13, AppColors.navy),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: AppColors.paper,
+        modalBarrierColor: AppColors.navyA(0.4),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(40)),
+          side: BorderSide(color: AppColors.gold, width: 2),
+        ),
+      ),
       datePickerTheme: DatePickerThemeData(
         backgroundColor: Colors.white,
         headerBackgroundColor: AppColors.navy,

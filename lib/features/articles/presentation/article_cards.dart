@@ -35,7 +35,7 @@ class ArticleCover extends StatelessWidget {
       ),
       child: Center(
         child: FaIcon(
-          FontAwesomeIcons.heart,
+          FontAwesomeIcons.solidHeart,
           color: AppColors.goldA(0.6),
           size: iconSize,
         ),

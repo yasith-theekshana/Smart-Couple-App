@@ -19,7 +19,7 @@ typedef CategoryPreset = ({
 final List<CategoryPreset> expenseCategoryPresets = [
   (
     label: (s) => s.catRent,
-    icon: FontAwesomeIcons.house,
+    icon: FontAwesomeIcons.solidHouse,
     color: const Color(0xff3b82f6),
   ),
   (
@@ -317,7 +317,7 @@ class _HouseholdRecordEditorState extends State<HouseholdRecordEditor> {
                     ),
                     FaIcon(
                       timed
-                          ? FontAwesomeIcons.clock
+                          ? FontAwesomeIcons.solidClock
                           : FontAwesomeIcons.calendarDay,
                       size: 14,
                       color: AppColors.gold,
@@ -750,7 +750,7 @@ class _HouseholdRecordEditorState extends State<HouseholdRecordEditor> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           FaIcon(
-                            FontAwesomeIcons.sun,
+                            FontAwesomeIcons.solidSun,
                             size: 12,
                             color: _allDay
                                 ? Colors.white

@@ -113,7 +113,7 @@ class HouseholdHome extends ConsumerWidget {
           captions: captions,
           items: [
             (s.shopping, FontAwesomeIcons.cartShopping, '/shopping'),
-            (s.calendar, FontAwesomeIcons.calendarDays, '/calendar'),
+            (s.calendar, FontAwesomeIcons.solidCalendarDays, '/calendar'),
           ],
         ),
         if (articles != null && articles.isNotEmpty) ...[
@@ -151,7 +151,7 @@ class _WorkspaceCard extends StatelessWidget {
       child: Row(
         children: [
           AppIconTile(
-            FontAwesomeIcons.heart,
+            FontAwesomeIcons.solidHeart,
             color: AppColors.gold,
             background: AppColors.goldA(0.1),
           ),
@@ -179,7 +179,7 @@ class _WorkspaceCard extends StatelessWidget {
               ],
             ),
           ),
-          AppPill('$members / 2', icon: FontAwesomeIcons.user),
+          AppPill('$members / 2', icon: FontAwesomeIcons.solidUser),
           const SizedBox(width: 8),
           const FaIcon(
             FontAwesomeIcons.chevronRight,

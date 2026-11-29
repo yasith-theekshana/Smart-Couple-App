@@ -47,7 +47,7 @@ class HomeScreen extends ConsumerWidget {
         DashboardShortcutRow(
           items: [
             (s.shopping, FontAwesomeIcons.cartShopping, '/shopping'),
-            (s.calendar, FontAwesomeIcons.calendarDays, '/calendar'),
+            (s.calendar, FontAwesomeIcons.solidCalendarDays, '/calendar'),
           ],
         ),
         const SizedBox(height: 32),
@@ -61,7 +61,7 @@ class HomeScreen extends ConsumerWidget {
           onTap: () => context.push('/workspace'),
           child: Row(
             children: [
-              const FaIcon(FontAwesomeIcons.heart, color: AppColors.gold),
+              const FaIcon(FontAwesomeIcons.solidHeart, color: AppColors.gold),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(

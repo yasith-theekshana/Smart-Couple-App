@@ -638,7 +638,7 @@ class _ActivityCard extends StatelessWidget {
       _Kind.event => (
         _pink,
         _pinkLight,
-        FontAwesomeIcons.heart,
+        FontAwesomeIcons.solidHeart,
         s.calendarSpecial,
       ),
     };
@@ -734,7 +734,7 @@ class _ActivityCard extends StatelessWidget {
                             child: const Padding(
                               padding: EdgeInsets.all(8),
                               child: FaIcon(
-                                FontAwesomeIcons.trashCan,
+                                FontAwesomeIcons.solidTrashCan,
                                 size: 10,
                                 color: AppColors.gray300,
                               ),

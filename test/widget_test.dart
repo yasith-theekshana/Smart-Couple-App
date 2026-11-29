@@ -225,7 +225,7 @@ void main() {
       path: '/welcome',
       auth: TestAuth(null),
     );
-    expect(find.text('SmartCouple'), findsOneWidget);
+    expect(find.text('SMARTCOUPLE'), findsOneWidget);
     expect(find.text('Open demo workspace'), findsNothing);
     await go(tester, container, '/finance');
     expect(find.byType(TextFormField), findsNWidgets(2));

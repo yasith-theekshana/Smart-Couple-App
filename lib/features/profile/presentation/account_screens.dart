@@ -32,7 +32,7 @@ class CoupleAvatar extends ConsumerWidget {
       child: ref.watch(profilePhotoProvider)
           ? Image.asset('assets/images/couple.jpg', fit: BoxFit.cover)
           : const Center(
-              child: FaIcon(FontAwesomeIcons.heart, color: AppColors.navy),
+              child: FaIcon(FontAwesomeIcons.solidHeart, color: AppColors.navy),
             ),
     ),
   );
@@ -136,8 +136,8 @@ class _ProfileSheetState extends ConsumerState<_ProfileSheet> {
         ),
         const SizedBox(height: 16),
         for (final (label, icon, path) in [
-          (s.profile, FontAwesomeIcons.user, '/account/profile'),
-          (s.workspace, FontAwesomeIcons.heart, '/workspace'),
+          (s.profile, FontAwesomeIcons.solidUser, '/account/profile'),
+          (s.workspace, FontAwesomeIcons.solidHeart, '/workspace'),
         ])
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
