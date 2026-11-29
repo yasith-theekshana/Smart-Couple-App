@@ -16,17 +16,23 @@ import '../../features/couple/presentation/partner_invitation_screen.dart';
 import '../../features/couple/presentation/workspace_screen.dart';
 import '../../features/couple/presentation/private_workspace_screen.dart';
 import '../../features/profile/application/profile_providers.dart';
+import '../../features/profile/application/supabase_profile_providers.dart';
 import '../../features/finance/presentation/finance_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/profile/presentation/account_screens.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/shopping/presentation/shopping_screen.dart';
 import '../../features/tasks/presentation/tasks_screen.dart';
+import '../../features/household/household_data.dart';
+import '../../features/household/household_home.dart';
+import '../../features/household/household_screen.dart';
 
 final appRouterProvider = Provider<GoRouter>(createAppRouter);
 
 GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
   final usesSupabase = ref.watch(activeSupabaseAuthProvider) != null;
+  const householdEnabled = bool.fromEnvironment('ENABLE_HOUSEHOLD_MODULES');
+  final usesHousehold = usesSupabase && householdEnabled;
   final refresh = ValueNotifier(0);
   final lifecycle = usesSupabase
       ? AppLifecycleListener(
@@ -35,6 +41,7 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
             ref.invalidate(incomingInvitationsProvider);
             ref.invalidate(outgoingInvitationsProvider);
             ref.invalidate(connectedPartnerNameProvider);
+            ref.invalidate(householdRowsProvider);
           },
         )
       : null;
@@ -42,6 +49,7 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
   ref.listen(registrationControllerProvider, (_, _) => refresh.value++);
   if (usesSupabase) {
     ref.listen(supabaseAuthFlowProvider, (_, _) => refresh.value++);
+    ref.listen(supabaseProfileProvider, (_, _) => refresh.value++);
     ref.listen(supabaseWorkspaceProvider, (_, _) => refresh.value++);
     ref.listen(incomingInvitationsProvider, (_, _) => refresh.value++);
   } else if (!enableDemoRoutes) {
@@ -95,6 +103,18 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
         final workspaceState = ref.read(supabaseWorkspaceProvider);
         final workspace = workspaceState.asData?.value;
         final member = workspace?.hasMember(user.uid) == true;
+        final householdPage =
+            path == '/' ||
+            (usesHousehold &&
+                const {
+                  '/finance',
+                  '/shopping',
+                  '/calendar',
+                  '/tasks',
+                }.contains(path));
+        if (householdPage && (member || workspaceState.isLoading)) {
+          return null;
+        }
         if (path == '/account/profile') return null;
         if (path == '/workspace/join' && !member) return null;
         if (path == '/workspace/settings' &&
@@ -113,7 +133,13 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
           }
         }
         if (path == '/workspace') return null;
-        return '/workspace';
+        final profile = ref.read(supabaseProfileProvider);
+        if (!member &&
+            !workspaceState.hasError &&
+            (profile.isLoading || workspaceState.isLoading)) {
+          return path == '/splash' ? null : '/splash';
+        }
+        return member ? '/' : '/workspace';
       }
       if (!enableDemoRoutes) {
         final profile = ref.read(activeProfileProvider);
@@ -148,27 +174,49 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
     },
     initialLocation: '/splash',
     routes: [
-      if (!usesSupabase)
+      if (!usesSupabase || usesHousehold)
         StatefulShellRoute.indexedStack(
-          builder: (_, _, shell) => _WorkspaceShell(shell: shell),
+          builder: (_, _, shell) =>
+              _WorkspaceShell(shell: shell, usesSupabase: usesHousehold),
           branches: [
             for (final (path, screen) in <(String, Widget)>[
-              ('/', const HomeScreen()),
-              ('/finance', const FinanceScreen()),
-              ('/shopping', const ShoppingScreen()),
-              ('/calendar', const CalendarScreen()),
-              ('/tasks', const TasksScreen()),
+              ('/', usesSupabase ? const HouseholdHome() : const HomeScreen()),
+              (
+                '/finance',
+                usesSupabase
+                    ? const HouseholdScreen(HouseholdTable.expenses)
+                    : const FinanceScreen(),
+              ),
+              (
+                '/shopping',
+                usesSupabase
+                    ? const HouseholdScreen(HouseholdTable.shopping)
+                    : const ShoppingScreen(),
+              ),
+              (
+                '/calendar',
+                usesSupabase
+                    ? const HouseholdScreen(HouseholdTable.calendar)
+                    : const CalendarScreen(),
+              ),
+              (
+                '/tasks',
+                usesSupabase
+                    ? const HouseholdScreen(HouseholdTable.tasks)
+                    : const TasksScreen(),
+              ),
             ])
               StatefulShellBranch(
                 routes: [GoRoute(path: path, builder: (_, _) => screen)],
               ),
           ],
         ),
+      if (usesSupabase && !usesHousehold)
+        GoRoute(path: '/', builder: (_, _) => const HouseholdHome()),
       for (final (path, screen) in <(String, Widget)>[
         ('/splash', const SplashScreen()),
         ('/auth-error', const AuthErrorScreen()),
         ('/welcome', const WelcomeScreen()),
-        ('/login', const AuthFormScreen(AuthMode.login)),
         ('/register', const AuthFormScreen(AuthMode.register)),
         ('/forgot-password', const AuthFormScreen(AuthMode.reset)),
         ('/verify', const VerifyEmailScreen()),
@@ -206,6 +254,13 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
         if (!usesSupabase) ('/notifications', const NotificationsScreen()),
       ])
         GoRoute(path: path, builder: (_, _) => screen),
+      GoRoute(
+        path: '/login',
+        builder: (_, state) => AuthFormScreen(
+          AuthMode.login,
+          initialEmail: state.extra is String ? state.extra as String : null,
+        ),
+      ),
       if (!usesSupabase)
         GoRoute(
           path: '/articles/:index',
@@ -228,22 +283,26 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
   return router;
 }
 
-class _WorkspaceShell extends StatelessWidget {
-  const _WorkspaceShell({required this.shell});
+class _WorkspaceShell extends ConsumerWidget {
+  const _WorkspaceShell({required this.shell, required this.usesSupabase});
   final StatefulNavigationShell shell;
+  final bool usesSupabase;
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: shell.currentIndex == 0,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && shell.currentIndex != 0) shell.goBranch(0);
-    },
-    child: Scaffold(
-      body: shell,
-      bottomNavigationBar: AppBottomNavigation(
-        index: shell.currentIndex,
-        onSelect: (index) => shell.goBranch(index),
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (usesSupabase) ref.watch(householdRealtimeProvider);
+    return PopScope(
+      canPop: shell.currentIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && shell.currentIndex != 0) shell.goBranch(0);
+      },
+      child: Scaffold(
+        body: shell,
+        bottomNavigationBar: AppBottomNavigation(
+          index: shell.currentIndex,
+          onSelect: (index) => shell.goBranch(index),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

@@ -1,0 +1,234 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../authentication/application/auth_repository.dart';
+import '../couple/application/partner_invitation_providers.dart';
+import '../couple/application/supabase_workspace_providers.dart';
+import '../couple/data/couple_workspace.dart';
+
+enum HouseholdTable {
+  expenses('expenses', 'spent_on'),
+  budgets('household_budgets', 'month'),
+  shopping('shopping_items', 'created_at'),
+  tasks('household_tasks', 'due_on'),
+  calendar('calendar_events', 'starts_at');
+
+  const HouseholdTable(this.table, this.order);
+  final String table;
+  final String order;
+}
+
+typedef HouseholdQuery = ({HouseholdTable table, DateTime? month});
+typedef HouseholdScope = ({AuthSession session, CoupleWorkspace workspace});
+typedef HouseholdRow = Map<String, dynamic>;
+typedef WorkspacePerson = ({String id, String name});
+
+final householdClientProvider = Provider<SupabaseClient?>((ref) => null);
+final householdScopeProvider = Provider<HouseholdScope?>((ref) {
+  final session = ref.watch(invitationSessionProvider);
+  final workspace = ref.watch(supabaseWorkspaceProvider).asData?.value;
+  if (session == null || workspace?.hasMember(session.uid) != true) return null;
+  return (session: session, workspace: workspace!);
+});
+
+final householdRowsProvider = FutureProvider.autoDispose
+    .family<List<HouseholdRow>, HouseholdQuery>((ref, request) async {
+      final scope = ref.watch(householdScopeProvider);
+      final client = ref.watch(householdClientProvider);
+      if (scope == null || client == null) return const [];
+      return HouseholdRepository(client).load(scope, request);
+    }, retry: (_, _) => null);
+
+final workspacePeopleProvider =
+    FutureProvider.autoDispose<List<WorkspacePerson>>((ref) async {
+      final scope = ref.watch(householdScopeProvider);
+      final client = ref.watch(householdClientProvider);
+      if (scope == null || client == null) return const [];
+      final rows = await client.rpc<List<dynamic>>(
+        'workspace_member_names',
+        params: {'workspace_id': scope.workspace.id},
+      );
+      return [
+        for (final row in rows)
+          (id: row['user_id'] as String, name: row['username'] as String),
+      ];
+    }, retry: (_, _) => null);
+
+final householdRealtimeProvider = Provider.autoDispose<void>((ref) {
+  final key = ref.watch(
+    householdScopeProvider.select(
+      (scope) => scope == null ? null : (scope.session.uid, scope.workspace.id),
+    ),
+  );
+  final client = ref.watch(householdClientProvider);
+  if (key == null || client == null) return;
+  final channel = client.channel(
+    'household:${key.$2}',
+    opts: const RealtimeChannelConfig(private: true),
+  );
+  for (final table in HouseholdTable.values) {
+    channel.onBroadcast(
+      event: table.table,
+      callback: (_) {
+        if (ref.mounted) ref.invalidate(householdRowsProvider);
+      },
+    );
+  }
+  channel.subscribe((status, _) {
+    if (ref.mounted && status == RealtimeSubscribeStatus.subscribed) {
+      ref.invalidate(householdRowsProvider);
+    }
+  });
+  ref.onDispose(() => unawaited(client.removeChannel(channel)));
+});
+
+class HouseholdRepository {
+  HouseholdRepository(this.client);
+  final SupabaseClient client;
+
+  void _verify(HouseholdScope scope) {
+    if (client.auth.currentUser?.id != scope.session.uid ||
+        client.auth.currentUser?.emailConfirmedAt == null ||
+        !scope.session.verified ||
+        !scope.workspace.hasMember(scope.session.uid)) {
+      throw StateError('Workspace session changed');
+    }
+  }
+
+  Future<List<HouseholdRow>> load(
+    HouseholdScope scope,
+    HouseholdQuery request,
+  ) async {
+    _verify(scope);
+    final table = request.table;
+    var query = client
+        .from(table.table)
+        .select()
+        .eq('couple_id', scope.workspace.id);
+    if (request.month case final month?) {
+      final start = DateTime(month.year, month.month);
+      final end = DateTime(month.year, month.month + 1);
+      switch (table) {
+        case HouseholdTable.expenses || HouseholdTable.budgets:
+          query = query
+              .gte(table.order, dayKey(start))
+              .lt(table.order, dayKey(end));
+        case HouseholdTable.calendar:
+          query = query.or(
+            'and(all_day.eq.true,start_date.lt.${dayKey(end)},end_date.gte.${dayKey(start)}),'
+            'and(all_day.eq.false,starts_at.lt.${end.toUtc().toIso8601String()},'
+            'ends_at.gt.${start.toUtc().toIso8601String()})',
+          );
+        case HouseholdTable.shopping || HouseholdTable.tasks:
+          break;
+      }
+    }
+    const pageSize = 500;
+    final result = <HouseholdRow>[];
+    for (var start = 0; ; start += pageSize) {
+      final page = await query
+          .order(
+            table.order,
+            ascending:
+                table == HouseholdTable.calendar ||
+                table == HouseholdTable.tasks,
+          )
+          .order('id')
+          .range(start, start + pageSize - 1);
+      _verify(scope);
+      result.addAll(page);
+      if (page.length < pageSize) return result;
+    }
+  }
+
+  Future<void> save(
+    HouseholdScope scope,
+    HouseholdTable table,
+    HouseholdRow data, {
+    String? id,
+  }) async {
+    _verify(scope);
+    final rows = client.from(table.table);
+    if (id == null) {
+      await rows.insert({...data, 'couple_id': scope.workspace.id});
+    } else {
+      await rows
+          .update(data)
+          .eq('id', id)
+          .eq('couple_id', scope.workspace.id)
+          .select('id')
+          .single();
+    }
+    _verify(scope);
+  }
+
+  Future<void> remove(
+    HouseholdScope scope,
+    HouseholdTable table,
+    String id,
+  ) async {
+    _verify(scope);
+    await client
+        .from(table.table)
+        .delete()
+        .eq('id', id)
+        .eq('couple_id', scope.workspace.id);
+    _verify(scope);
+  }
+
+  Future<void> clearPurchased(HouseholdScope scope) async {
+    _verify(scope);
+    await client
+        .from(HouseholdTable.shopping.table)
+        .delete()
+        .eq('couple_id', scope.workspace.id)
+        .eq('completed', true);
+    _verify(scope);
+  }
+}
+
+String dayKey(DateTime date) => DateFormat('yyyy-MM-dd', 'en').format(date);
+
+int? amountInMinorUnits(String input, {bool allowZero = false}) {
+  final match = RegExp(r'^(\d{1,7})(?:[.,](\d{1,2}))?$')
+      .firstMatch(input.trim());
+  if (match == null) return null;
+  final minor =
+      int.parse(match[1]!) * 100 + int.parse((match[2] ?? '').padRight(2, '0'));
+  return minor > 0 || allowZero ? minor : null;
+}
+
+String currencyText(int minor, String currency, String locale) =>
+    NumberFormat.currency(
+      locale: locale,
+      name: currency,
+      decimalDigits: 2,
+    ).format(minor / 100);
+
+Map<String, int> currencyTotals(Iterable<HouseholdRow> entries) {
+  final totals = <String, int>{};
+  for (final entry in entries) {
+    final currency = entry['currency'] as String;
+    totals.update(
+      currency,
+      (sum) => sum + (entry['amount_minor'] as int),
+      ifAbsent: () => entry['amount_minor'] as int,
+    );
+  }
+  return totals;
+}
+
+bool eventOnDay(HouseholdRow event, DateTime day) {
+  if (event['all_day'] == true) {
+    final key = dayKey(day);
+    return (event['start_date'] as String).compareTo(key) <= 0 &&
+        (event['end_date'] as String).compareTo(key) >= 0;
+  }
+  final start = DateTime(day.year, day.month, day.day);
+  final end = DateTime(day.year, day.month, day.day + 1);
+  return DateTime.parse(event['starts_at'] as String).isBefore(end) &&
+      DateTime.parse(event['ends_at'] as String).isAfter(start);
+}

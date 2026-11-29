@@ -19,24 +19,9 @@ class HomeScreen extends ConsumerWidget {
 
     return AppPage(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AppLabel(s.welcome, color: AppColors.gold),
-                  const SizedBox(height: 3),
-                  Text(greeting, style: AppTypography.heading(22)),
-                ],
-              ),
-            ),
-            IconButton(
-              tooltip: s.profile,
-              onPressed: () => showAccountSheet(context),
-              icon: const CoupleAvatar(),
-            ),
-          ],
+        DashboardHeader(
+          greeting: greeting,
+          onAccount: () => showAccountSheet(context),
         ),
         if (session.workspace.isNotEmpty)
           ListTile(
@@ -49,16 +34,16 @@ class HomeScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right, color: AppColors.navy),
           ),
         const SizedBox(height: 25),
-        _SectionTitle(s.responsibilities),
-        _ShortcutRow(
+        DashboardSectionTitle(s.responsibilities),
+        DashboardShortcutRow(
           items: [
             (s.finance, Icons.account_balance_wallet, '/finance'),
             (s.tasks, Icons.cleaning_services, '/tasks'),
           ],
         ),
         const SizedBox(height: 29),
-        _SectionTitle(s.extras),
-        _ShortcutRow(
+        DashboardSectionTitle(s.extras),
+        DashboardShortcutRow(
           items: [
             (s.shopping, Icons.shopping_cart, '/shopping'),
             (s.calendar, Icons.calendar_month, '/calendar'),
@@ -95,8 +80,39 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title);
+class DashboardHeader extends StatelessWidget {
+  const DashboardHeader({
+    required this.greeting,
+    required this.onAccount,
+    super.key,
+  });
+  final String greeting;
+  final VoidCallback onAccount;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppLabel(context.strings.welcome, color: AppColors.gold),
+            const SizedBox(height: 3),
+            Text(greeting, style: AppTypography.heading(22)),
+          ],
+        ),
+      ),
+      IconButton(
+        tooltip: context.strings.profile,
+        onPressed: onAccount,
+        icon: const CoupleAvatar(),
+      ),
+    ],
+  );
+}
+
+class DashboardSectionTitle extends StatelessWidget {
+  const DashboardSectionTitle(this.title, {super.key});
   final String title;
 
   @override
@@ -110,9 +126,14 @@ class _SectionTitle extends StatelessWidget {
   );
 }
 
-class _ShortcutRow extends StatelessWidget {
-  const _ShortcutRow({required this.items});
+class DashboardShortcutRow extends StatelessWidget {
+  const DashboardShortcutRow({
+    required this.items,
+    this.enabled = true,
+    super.key,
+  });
   final List<(String, IconData, String)> items;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -122,9 +143,9 @@ class _ShortcutRow extends StatelessWidget {
         if (path == items.last.$3) const SizedBox(width: 12),
         Expanded(
           child: AppCard(
-            border: AppColors.gold,
+            border: enabled ? AppColors.gold : AppColors.line,
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 24),
-            onTap: () => context.go(path),
+            onTap: enabled ? () => context.go(path) : null,
             child: Column(
               children: [
                 Container(
@@ -134,10 +155,17 @@ class _ShortcutRow extends StatelessWidget {
                     color: AppColors.field,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(icon, color: AppColors.navy, size: 21),
+                  child: Icon(
+                    icon,
+                    color: enabled ? AppColors.navy : AppColors.muted,
+                    size: 21,
+                  ),
                 ),
                 const SizedBox(height: 13),
-                AppLabel(label),
+                AppLabel(
+                  label,
+                  color: enabled ? AppColors.navy : AppColors.muted,
+                ),
               ],
             ),
           ),

@@ -281,10 +281,12 @@ class AppBottomNavigation extends StatelessWidget {
   const AppBottomNavigation({
     required this.index,
     required this.onSelect,
+    this.homeOnly = false,
     super.key,
   });
   final int index;
   final ValueChanged<int> onSelect;
+  final bool homeOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -313,11 +315,12 @@ class AppBottomNavigation extends StatelessWidget {
                   child: Semantics(
                     selected: i == index,
                     button: true,
+                    enabled: !homeOnly || i == 0,
                     label: labels[i],
                     child: Tooltip(
                       message: labels[i],
                       child: InkWell(
-                        onTap: () => onSelect(i),
+                        onTap: homeOnly && i != 0 ? null : () => onSelect(i),
                         child: SizedBox(
                           height: 62,
                           child: Column(
@@ -335,6 +338,8 @@ class AppBottomNavigation extends StatelessWidget {
                                   icons[i],
                                   color: i == index
                                       ? AppColors.navy
+                                      : homeOnly
+                                      ? AppColors.muted
                                       : AppColors.gold,
                                 ),
                               ),

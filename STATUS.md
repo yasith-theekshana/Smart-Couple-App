@@ -4,7 +4,13 @@ Updated 29 November 2026
 
 ## Current milestone
 
-**Supabase Step 07 is deployed. Two-account production verification is pending.** Workspace owners can create and revoke in-app invitations. Verified recipients see their incoming invitations before workspace creation and can accept or decline. Acceptance joins the existing workspace atomically and revokes competing pending invitations. Connected members see a shared overview with the partner username and a count of two. The invitation flow does not send email.
+**Supabase Step 07 is deployed.** The user reported that invitation creation and acceptance worked. A read-only production query confirmed one accepted invitation tied to a verified partner in a two-member workspace. The fresh test address supplied for follow-up had no registered account or active invitation when checked. Invitations are in-app. Supabase Auth sends the separate email confirmation.
+
+**Email confirmation handoff updated.** The verification screen now offers a direct route to sign-in with the pending email prefilled when the browser handled confirmation. Supabase still verifies the email before granting access. End-to-end confirmation with a fresh inbox and automatic callback remains pending.
+
+**Verified members now land on the SmartCouple dashboard after sign-in and session restoration.** It uses the existing welcome header, shortcut cards, and bottom navigation. The workspace card shows the real workspace, member count, and partner when available. The account avatar opens account settings. Owners can invite a partner while their workspace has an open seat. Finance, shopping, tasks, and calendar shortcuts are visible and disabled until the household feature flag is enabled.
+
+**Steps 08–12 are in progress.** The workspace dashboard and the finance, shopping, tasks, and calendar screens are available behind the `ENABLE_HOUSEHOLD_MODULES` Dart define. A disposable Supabase stack applied the five new migrations through `20261129000700`. The household SQL suite passed, covering member writes, outsider isolation, anonymous access, protected audit fields, and assignment restrictions. Full REST, Realtime, concurrency, and live two-account checks remain pending. Steps 13–15 remain open.
 
 **Supabase Step 06 is implemented.** Verified users load their profile and membership before seeing workspace onboarding or the real overview. Workspace creation uses the existing atomic RPC and defaults to EUR. Account settings holds profile editing and logout. Demo household routes are excluded. Production records the owner-only settings migration `20261129000100`.
 
@@ -22,7 +28,8 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 | --- | --- |
 | `flutter pub get` | Succeeded |
 | `flutter analyze` | Passed with no issues on the final verification run |
-| `flutter test` | All 28 tests passed, including owner send and cancel, recipient routing and acceptance, shared membership reload, and logout isolation |
+| `flutter test` | All 29 tests passed, including the browser confirmation handoff, Home after workspace creation and invitation acceptance, Home after session restoration, and logout isolation |
+| Android debug build and launch | APK built with the existing Supabase configuration and the household modules disabled, then installed and launched on `emulator-5554` |
 | Step 07 database and REST | Passed on disposable Supabase with PostgreSQL 17.12. Verified pre-registration and existing-account invitations, email and ownership restrictions, duplicate prevention, expiry, decline, revocation and replay protection. Two simultaneous acceptances waited on the workspace lock. Exactly one joined, the roster stayed at two, and other live invitations were revoked. A fresh Auth session still saw the membership. |
 | Step 07 Android | Debug APK built, installed, and launched on `emulator-5554`. The signed-in owner's invitation form loaded with Send invitation enabled against production. End-to-end testing awaits the authorized recipient account. |
 | Step 07 production | Approved migration `20261129000200_partner_invitations.sql` applied to `rcloiccaojcbohrfcjxx`. Catalog checks confirmed RLS and no direct client invitation or membership writes. The anonymous invitation table and incoming RPC both returned HTTP 401. |
@@ -44,8 +51,8 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 
 - Step 06 verification ran on `s/ui` at `95dca19` with uncommitted Step 06 changes.
 - The local backup branch `backup/firebase-before-supabase` at `446ce17` preserves the Firebase implementation and its cloud-only startup configuration.
-- Firebase Auth and Firestore remain available to legacy tests. Normal startup, account actions, profiles, and workspace operations use Supabase. Invitation functionality requires the pending migration. Dashboard features remain outside the active flow.
-- No changes were pushed. The database foundation and owner-only workspace settings migrations were deployed.
+- Firebase Auth and Firestore remain available to legacy tests. Normal startup, account actions, profiles, workspaces, and partner invitations use Supabase.
+- Production has the database foundation, owner-only workspace settings, and partner invitation migrations. The new household migrations remain local. No changes were pushed.
 
 ## Dashboard and remaining work
 

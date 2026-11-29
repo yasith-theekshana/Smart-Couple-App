@@ -8,6 +8,7 @@ import 'core/errors/app_error_handling.dart';
 import 'features/authentication/application/auth_repository.dart';
 import 'features/authentication/application/supabase_auth_repository.dart';
 import 'features/authentication/presentation/auth_screens.dart';
+import 'features/household/household_data.dart';
 import 'features/couple/application/supabase_workspace_providers.dart';
 import 'features/couple/application/partner_invitation_providers.dart';
 import 'features/couple/data/partner_invitation_repository.dart';
@@ -71,6 +72,9 @@ class _SupabaseStartupState extends State<_SupabaseStartup> {
           snapshot.hasData) {
         return ProviderScope(
           overrides: [
+            householdClientProvider.overrideWithValue(
+              snapshot.requireData.client,
+            ),
             partnerInvitationRepositoryProvider.overrideWith(
               (ref) =>
                   PostgrestInvitationRepository(snapshot.requireData.client),

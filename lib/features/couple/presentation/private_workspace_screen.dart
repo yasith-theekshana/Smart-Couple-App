@@ -63,8 +63,8 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
         children: [
           AppHeader(
             title: settings ? s.workspaceSettings : s.workspace,
-            back: settings,
-            onBack: () => context.go('/workspace'),
+            back: settings || (usesSupabase && loaded),
+            onBack: () => context.go(settings ? '/workspace' : '/'),
           ),
           if (usesSupabase && profileState.hasError && !profileState.isLoading)
             AppCard(
@@ -255,6 +255,8 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
 
   Future<void> _submit() async {
     if (_saving || _created || !_form.currentState!.validate()) return;
+    final router = GoRouter.of(context);
+    final usesSupabase = widget.usesSupabase;
     FocusScope.of(context).unfocus();
     setState(() {
       _saving = true;
@@ -262,7 +264,7 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
     });
     try {
       final workspace = widget.workspace;
-      if (widget.usesSupabase) {
+      if (usesSupabase) {
         await ref
             .read(supabaseWorkspaceProvider.notifier)
             .save(widget.uid, workspace, _name.text, _currency);
@@ -274,7 +276,10 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
           await controller.update(widget.uid, workspace, _name.text, _currency);
         }
       }
-      if (mounted) {
+      if (workspace == null && usesSupabase) {
+        // The workspace provider can replace this form before save returns.
+        if (router.state.uri.path == '/workspace') router.go('/');
+      } else if (mounted) {
         if (workspace == null) {
           setState(() => _created = true);
         } else {

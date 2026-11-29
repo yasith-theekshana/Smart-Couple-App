@@ -17,6 +17,7 @@ import 'package:smart_couple/features/couple/data/couple_workspace.dart';
 import 'package:smart_couple/features/couple/data/partner_invitation_repository.dart';
 import 'package:smart_couple/features/couple/data/supabase_workspace_repository.dart';
 import 'package:smart_couple/features/couple/presentation/private_workspace_screen.dart';
+import 'package:smart_couple/features/household/household_home.dart';
 import 'package:smart_couple/features/profile/application/supabase_profile_providers.dart';
 import 'package:smart_couple/features/profile/data/supabase_profile_repository.dart';
 import 'package:smart_couple/features/profile/data/user_profile.dart';
@@ -222,6 +223,40 @@ class _TestInvitations extends Fake implements PartnerInvitationRepository {
 }
 
 void main() {
+  testWidgets('Browser confirmation offers sign-in with the pending email', (
+    tester,
+  ) async {
+    final setup = fixture(
+      (_) async => _json({
+        'code': 'user_already_exists',
+        'msg': 'Fixture response',
+      }, 422),
+    );
+    await setup.repository.register(
+      'Camille',
+      'camille@example.test',
+      'fixture-password',
+      'fr',
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(setup.repository),
+          activeSupabaseAuthProvider.overrideWithValue(setup.repository),
+        ],
+        child: const SmartCoupleApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(VerifyEmailScreen), findsOneWidget);
+    await tester.tap(find.text('CONTINUER VERS LA CONNEXION'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AuthFormScreen), findsOneWidget);
+    expect(find.text('camille@example.test'), findsOneWidget);
+    expect(setup.auth.currentSession, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Supabase routing guards demo routes and defaults to French', (
     tester,
   ) async {
@@ -270,7 +305,6 @@ void main() {
     await setup.auth.setInitialSession(jsonEncode(_session()));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
     expect(find.text('Camille'), findsNothing);
     profiles.result.complete(
       const UserProfile(
@@ -295,6 +329,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).first, 'Our workspace');
     await tester.tap(find.text('CREATE WORKSPACE'));
     await tester.pumpAndSettle();
+    expect(find.byType(HouseholdHome), findsOneWidget);
     expect(find.text('Our workspace'), findsOneWidget);
     expect(find.text('1 / 2'), findsOneWidget);
     await tester.ensureVisible(find.text('INVITE YOUR PARTNER'));
@@ -312,6 +347,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Canceled'), findsOneWidget);
     router.go('/finance');
+    await tester.pumpAndSettle();
+    expect(find.byType(HouseholdHome), findsOneWidget);
+    router.go('/workspace');
     await tester.pumpAndSettle();
     expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
     await tester.tap(find.text('WORKSPACE SETTINGS'));
@@ -376,14 +414,15 @@ void main() {
       expect(find.text('CREATE WORKSPACE'), findsNothing);
       await tester.tap(find.text('ACCEPT'));
       await tester.pumpAndSettle();
-      expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
+      expect(find.byType(HouseholdHome), findsOneWidget);
       expect(find.text('2 / 2'), findsOneWidget);
-      expect(find.text('Morgan'), findsOneWidget);
+      expect(find.text('Partner: Morgan'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       await setup.auth.setInitialSession(jsonEncode(_session()));
       await tester.pumpWidget(restoredApp());
       await tester.pumpAndSettle();
+      expect(find.byType(HouseholdHome), findsOneWidget);
       expect(find.text('Shared home'), findsOneWidget);
       expect(find.text('2 / 2'), findsOneWidget);
       await setup.repository.signOut();

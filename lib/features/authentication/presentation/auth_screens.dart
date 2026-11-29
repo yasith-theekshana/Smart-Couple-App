@@ -125,8 +125,9 @@ class WelcomeScreen extends StatelessWidget {
 enum AuthMode { login, register, reset, newPassword }
 
 class AuthFormScreen extends ConsumerStatefulWidget {
-  const AuthFormScreen(this.mode, {super.key});
+  const AuthFormScreen(this.mode, {super.key, this.initialEmail});
   final AuthMode mode;
+  final String? initialEmail;
 
   @override
   ConsumerState<AuthFormScreen> createState() => _AuthFormScreenState();
@@ -135,7 +136,7 @@ class AuthFormScreen extends ConsumerStatefulWidget {
 class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
-  final _email = TextEditingController();
+  late final _email = TextEditingController(text: widget.initialEmail);
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
   bool _resetRequested = false;
@@ -376,6 +377,11 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     if (!verified && !automatic) _message = (s) => s.authStillUnverified;
   });
 
+  Future<void> _continueToLogin(String email) => _perform(() async {
+    await ref.read(loginControllerProvider).signOut();
+    if (mounted) context.go('/login', extra: email);
+  });
+
   Future<void> _resend(String email) => _perform(() async {
     final language = Localizations.localeOf(context).languageCode;
     await ref.read(verificationControllerProvider).resend(email, language);
@@ -421,13 +427,24 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                   style: AppTypography.heading(20),
                 ),
                 const SizedBox(height: 12),
-                Text(s.verifyHelp, textAlign: TextAlign.center),
+                Text(
+                  user == null && pendingEmail != null
+                      ? s.authBrowserConfirmationHelp
+                      : s.verifyHelp,
+                  textAlign: TextAlign.center,
+                ),
                 if (pendingEmail != null)
                   _AuthMessage(s.authConfirmationInstructions),
                 const SizedBox(height: 15),
                 AppButton(
-                  s.authCheckVerification,
-                  onPressed: _busy ? null : () => _check(),
+                  user == null
+                      ? s.authContinueToLogin
+                      : s.authCheckVerification,
+                  onPressed: _busy
+                      ? null
+                      : user == null
+                      ? () => _continueToLogin(email)
+                      : () => _check(),
                 ),
                 TextButton(
                   onPressed: _busy || seconds > 0 ? null : () => _resend(email),
@@ -435,13 +452,15 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                     seconds > 0 ? s.authResendWait(seconds) : s.verifyAgain,
                   ),
                 ),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () =>
-                            _perform(ref.read(loginControllerProvider).signOut),
-                  child: Text(user == null ? s.login : s.signOut),
-                ),
+                if (user != null)
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _perform(
+                            ref.read(loginControllerProvider).signOut,
+                          ),
+                    child: Text(s.signOut),
+                  ),
                 if (_busy) const AppLoadingIndicator(),
                 if (_message != null)
                   _AuthMessage(_message!(s))
