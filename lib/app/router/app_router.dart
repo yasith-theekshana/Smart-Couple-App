@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/widgets/design_system.dart';
 import '../../core/widgets/error_screen.dart';
 import '../../features/articles/presentation/article_screens.dart';
+import '../../features/articles/presentation/published_article_screens.dart';
 import '../../features/authentication/application/auth_repository.dart';
 import '../../features/authentication/application/auth_controllers.dart';
 import '../../features/authentication/application/supabase_auth_repository.dart';
@@ -31,8 +32,6 @@ final appRouterProvider = Provider<GoRouter>(createAppRouter);
 
 GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
   final usesSupabase = ref.watch(activeSupabaseAuthProvider) != null;
-  const householdEnabled = bool.fromEnvironment('ENABLE_HOUSEHOLD_MODULES');
-  final usesHousehold = usesSupabase && householdEnabled;
   final refresh = ValueNotifier(0);
   final lifecycle = usesSupabase
       ? AppLifecycleListener(
@@ -100,18 +99,20 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
         return path == '/verify' || path == '/language' ? null : '/verify';
       }
       if (usesSupabase) {
+        if (relationshipArticlesEnabled &&
+            (path == '/articles' || path.startsWith('/articles/'))) {
+          return null;
+        }
         final workspaceState = ref.read(supabaseWorkspaceProvider);
         final workspace = workspaceState.asData?.value;
         final member = workspace?.hasMember(user.uid) == true;
-        final householdPage =
-            path == '/' ||
-            (usesHousehold &&
-                const {
-                  '/finance',
-                  '/shopping',
-                  '/calendar',
-                  '/tasks',
-                }.contains(path));
+        final householdPage = const {
+          '/',
+          '/finance',
+          '/shopping',
+          '/calendar',
+          '/tasks',
+        }.contains(path);
         if (householdPage && (member || workspaceState.isLoading)) {
           return null;
         }
@@ -174,45 +175,42 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
     },
     initialLocation: '/splash',
     routes: [
-      if (!usesSupabase || usesHousehold)
-        StatefulShellRoute.indexedStack(
-          builder: (_, _, shell) =>
-              _WorkspaceShell(shell: shell, usesSupabase: usesHousehold),
-          branches: [
-            for (final (path, screen) in <(String, Widget)>[
-              ('/', usesSupabase ? const HouseholdHome() : const HomeScreen()),
-              (
-                '/finance',
-                usesSupabase
-                    ? const HouseholdScreen(HouseholdTable.expenses)
-                    : const FinanceScreen(),
-              ),
-              (
-                '/shopping',
-                usesSupabase
-                    ? const HouseholdScreen(HouseholdTable.shopping)
-                    : const ShoppingScreen(),
-              ),
-              (
-                '/calendar',
-                usesSupabase
-                    ? const HouseholdScreen(HouseholdTable.calendar)
-                    : const CalendarScreen(),
-              ),
-              (
-                '/tasks',
-                usesSupabase
-                    ? const HouseholdScreen(HouseholdTable.tasks)
-                    : const TasksScreen(),
-              ),
-            ])
-              StatefulShellBranch(
-                routes: [GoRoute(path: path, builder: (_, _) => screen)],
-              ),
-          ],
-        ),
-      if (usesSupabase && !usesHousehold)
-        GoRoute(path: '/', builder: (_, _) => const HouseholdHome()),
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, shell) =>
+            _WorkspaceShell(shell: shell, usesSupabase: usesSupabase),
+        branches: [
+          for (final (path, screen) in <(String, Widget)>[
+            ('/', usesSupabase ? const HouseholdHome() : const HomeScreen()),
+            (
+              '/finance',
+              usesSupabase
+                  ? const HouseholdScreen(HouseholdTable.expenses)
+                  : const FinanceScreen(),
+            ),
+            (
+              '/shopping',
+              usesSupabase
+                  ? const HouseholdScreen(HouseholdTable.shopping)
+                  : const ShoppingScreen(),
+            ),
+            (
+              '/calendar',
+              usesSupabase
+                  ? const HouseholdScreen(HouseholdTable.calendar)
+                  : const CalendarScreen(),
+            ),
+            (
+              '/tasks',
+              usesSupabase
+                  ? const HouseholdScreen(HouseholdTable.tasks)
+                  : const TasksScreen(),
+            ),
+          ])
+            StatefulShellBranch(
+              routes: [GoRoute(path: path, builder: (_, _) => screen)],
+            ),
+        ],
+      ),
       for (final (path, screen) in <(String, Widget)>[
         ('/splash', const SplashScreen()),
         ('/auth-error', const AuthErrorScreen()),
@@ -243,6 +241,8 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
         if (usesSupabase)
           ('/workspace/join', const PartnerInvitationScreen(outgoing: false)),
         if (!usesSupabase) ('/articles', const ArticleLibrary()),
+        if (usesSupabase && relationshipArticlesEnabled)
+          ('/articles', const PublishedArticleLibrary()),
         if (!usesSupabase)
           ('/profile', ProfileScreen(workspaceBack: !enableDemoRoutes)),
         if (!usesSupabase) ('/profile-loading', const ProfileScreen()),
@@ -270,6 +270,18 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
               return ErrorScreen(onGoHome: () => context.go('/'));
             }
             return ArticleDetail(index: index, fromHome: state.extra == true);
+          },
+        ),
+      if (usesSupabase && relationshipArticlesEnabled)
+        GoRoute(
+          path: '/articles/:id',
+          builder: (context, state) {
+            final id = state.pathParameters['id'] ?? '';
+            if (!RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')
+                .hasMatch(id)) {
+              return ErrorScreen(onGoHome: () => context.go('/'));
+            }
+            return PublishedArticleDetail(id);
           },
         ),
     ],

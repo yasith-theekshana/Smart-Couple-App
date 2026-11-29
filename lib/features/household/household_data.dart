@@ -190,7 +190,11 @@ class HouseholdRepository {
   }
 }
 
-String dayKey(DateTime date) => DateFormat('yyyy-MM-dd', 'en').format(date);
+String dayKey(DateTime date) => DateTime.utc(
+  date.year,
+  date.month,
+  date.day,
+).toIso8601String().split('T').first;
 
 int? amountInMinorUnits(String input, {bool allowZero = false}) {
   final match = RegExp(r'^(\d{1,7})(?:[.,](\d{1,2}))?$')
@@ -231,4 +235,11 @@ bool eventOnDay(HouseholdRow event, DateTime day) {
   final end = DateTime(day.year, day.month, day.day + 1);
   return DateTime.parse(event['starts_at'] as String).isBefore(end) &&
       DateTime.parse(event['ends_at'] as String).isAfter(start);
+}
+
+bool eventIsUpcoming(HouseholdRow event, DateTime now) {
+  if (event['all_day'] == true) {
+    return (event['end_date'] as String).compareTo(dayKey(now)) >= 0;
+  }
+  return DateTime.parse(event['ends_at'] as String).isAfter(now);
 }

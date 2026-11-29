@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../core/widgets/design_system.dart';
+import '../articles/presentation/published_article_screens.dart';
 import '../couple/application/partner_invitation_providers.dart';
 import '../home/presentation/home_screen.dart';
 import '../profile/application/supabase_profile_providers.dart';
@@ -18,14 +19,13 @@ class HouseholdHome extends ConsumerWidget {
     if (scope == null) return const AppLoadingIndicator();
     final s = context.strings;
     final workspace = scope.workspace;
-    const showModules = bool.fromEnvironment('ENABLE_HOUSEHOLD_MODULES');
     final profile = ref.watch(supabaseProfileProvider).asData?.value;
     final partner = workspace.hasPartner
         ? ref.watch(connectedPartnerNameProvider).asData?.value
         : null;
     final now = DateTime.now();
     final month = DateTime(now.year, now.month);
-    final page = AppPage(
+    return AppPage(
       children: [
         DashboardHeader(
           greeting: profile?.uid == scope.session.uid
@@ -66,7 +66,6 @@ class HouseholdHome extends ConsumerWidget {
         const SizedBox(height: 25),
         DashboardSectionTitle(s.responsibilities),
         DashboardShortcutRow(
-          enabled: showModules,
           items: [
             (s.finance, Icons.account_balance_wallet, '/finance'),
             (s.tasks, Icons.cleaning_services, '/tasks'),
@@ -75,57 +74,70 @@ class HouseholdHome extends ConsumerWidget {
         const SizedBox(height: 24),
         DashboardSectionTitle(s.extras),
         DashboardShortcutRow(
-          enabled: showModules,
           items: [
             (s.shopping, Icons.shopping_cart, '/shopping'),
             (s.calendar, Icons.calendar_month, '/calendar'),
           ],
         ),
-        if (!showModules) ...[
-          const SizedBox(height: 14),
-          Text(s.householdUnavailable),
-        ],
-        if (showModules)
-          for (final (table, label, path) in [
-            (HouseholdTable.expenses, s.householdFinance, '/finance'),
-            (HouseholdTable.shopping, s.householdShopping, '/shopping'),
-            (HouseholdTable.calendar, s.householdCalendar, '/calendar'),
-            (HouseholdTable.tasks, s.householdTasks, '/tasks'),
-          ])
-            AppCard(
-              child: ListTile(
-                title: Text(label),
-                subtitle: ref
-                    .watch(
-                      householdRowsProvider((
-                        table: table,
-                        month:
-                            table == HouseholdTable.expenses ||
-                                table == HouseholdTable.calendar
-                            ? month
-                            : null,
-                      )),
-                    )
-                    .when(
-                      data: (rows) => Text('${rows.length}'),
-                      loading: () => const LinearProgressIndicator(),
-                      error: (_, _) => Text(s.householdLoadError),
-                    ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.go(path),
-              ),
+        for (final (table, label, path) in [
+          (HouseholdTable.expenses, s.householdFinance, '/finance'),
+          (HouseholdTable.shopping, s.householdShopping, '/shopping'),
+          (HouseholdTable.calendar, s.householdCalendar, '/calendar'),
+          (HouseholdTable.tasks, s.householdTasks, '/tasks'),
+        ])
+          AppCard(
+            child: ListTile(
+              title: Text(label),
+              subtitle: ref
+                  .watch(
+                    householdRowsProvider((
+                      table: table,
+                      month:
+                          table == HouseholdTable.expenses ||
+                              table == HouseholdTable.calendar
+                          ? month
+                          : null,
+                    )),
+                  )
+                  .when(
+                    data: (rows) => Text(switch (table) {
+                      HouseholdTable.expenses when rows.isNotEmpty =>
+                        currencyTotals(rows).entries
+                            .map(
+                              (entry) => currencyText(
+                                entry.value,
+                                entry.key,
+                                Localizations.localeOf(context).toLanguageTag(),
+                              ),
+                            )
+                            .join(' · '),
+                      HouseholdTable.shopping || HouseholdTable.tasks =>
+                        '${s.householdPending} ${rows.where((row) => row['completed'] != true).length}',
+                      HouseholdTable.calendar =>
+                        '${s.householdUpcoming} ${rows.where((row) => eventIsUpcoming(row, now)).length}',
+                      _ => s.householdEmpty,
+                    }),
+                    loading: () => const LinearProgressIndicator(),
+                    error: (_, _) => Text(s.householdLoadError),
+                  ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.go(path),
             ),
+          ),
+        if (relationshipArticlesEnabled) ...[
+          const SizedBox(height: 16),
+          DashboardSectionTitle(s.articles),
+          for (final article
+              in (ref.watch(publishedArticlesProvider(null)).asData?.value ??
+                      const [])
+                  .take(2))
+            PublishedArticlePreview(article),
+          TextButton(
+            onPressed: () => context.push('/articles'),
+            child: Text(s.viewAll),
+          ),
+        ],
       ],
     );
-    return showModules
-        ? page
-        : Scaffold(
-            body: page,
-            bottomNavigationBar: AppBottomNavigation(
-              index: 0,
-              homeOnly: true,
-              onSelect: (_) => context.go('/'),
-            ),
-          );
   }
 }

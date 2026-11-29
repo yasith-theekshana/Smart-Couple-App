@@ -18,6 +18,10 @@ import 'package:smart_couple/features/couple/data/partner_invitation_repository.
 import 'package:smart_couple/features/couple/data/supabase_workspace_repository.dart';
 import 'package:smart_couple/features/couple/presentation/private_workspace_screen.dart';
 import 'package:smart_couple/features/household/household_home.dart';
+import 'package:smart_couple/features/household/household_data.dart';
+import 'package:smart_couple/features/household/household_screen.dart';
+import 'package:smart_couple/core/widgets/design_system.dart';
+import 'package:smart_couple/features/home/presentation/home_screen.dart';
 import 'package:smart_couple/features/profile/application/supabase_profile_providers.dart';
 import 'package:smart_couple/features/profile/data/supabase_profile_repository.dart';
 import 'package:smart_couple/features/profile/data/user_profile.dart';
@@ -260,6 +264,8 @@ void main() {
   testWidgets('Supabase routing guards demo routes and defaults to French', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final setup = fixture((_) async => _json({}));
     final profiles = _LoadingProfile();
     final workspaces = _TestWorkspace();
@@ -348,7 +354,48 @@ void main() {
     expect(find.text('Canceled'), findsOneWidget);
     router.go('/finance');
     await tester.pumpAndSettle();
+    expect(
+      tester.widget<HouseholdScreen>(find.byType(HouseholdScreen)).table,
+      HouseholdTable.expenses,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(find.byType(HouseholdHome), findsOneWidget);
+    for (final (label, icon, table, index) in [
+      ('Finances', Icons.account_balance_wallet, HouseholdTable.expenses, 1),
+      ('Shopping', Icons.shopping_cart, HouseholdTable.shopping, 2),
+      ('Agenda', Icons.calendar_month, HouseholdTable.calendar, 3),
+      ('Household', Icons.cleaning_services, HouseholdTable.tasks, 4),
+    ]) {
+      final shortcut = find.descendant(
+        of: find.byType(DashboardShortcutRow),
+        matching: find.byIcon(icon),
+      );
+      await tester.ensureVisible(shortcut);
+      await tester.tap(shortcut);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<HouseholdScreen>(find.byType(HouseholdScreen)).table,
+        table,
+      );
+      expect(
+        tester
+            .widget<AppBottomNavigation>(find.byType(AppBottomNavigation))
+            .index,
+        index,
+      );
+      await tester.tap(find.byTooltip('Home'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HouseholdHome), findsOneWidget);
+      await tester.tap(find.byTooltip(label));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<HouseholdScreen>(find.byType(HouseholdScreen)).table,
+        table,
+      );
+      await tester.tap(find.byTooltip('Home'));
+      await tester.pumpAndSettle();
+    }
     router.go('/workspace');
     await tester.pumpAndSettle();
     expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
@@ -368,6 +415,18 @@ void main() {
     expect(find.text('Camille'), findsOneWidget);
     expect(find.text('Account created'), findsNothing);
     expect(find.text('Refresh profile'), findsNothing);
+    await tester.ensureVisible(find.text('Change password'));
+    await tester.tap(find.text('Change password'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Send a secure password reset link to your verified email address?',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Version '), findsOneWidget);
     expect(
       Localizations.localeOf(tester.element(find.byType(ProfileScreen)))
           .languageCode,

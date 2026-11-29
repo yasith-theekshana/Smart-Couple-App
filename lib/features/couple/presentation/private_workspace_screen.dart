@@ -15,6 +15,7 @@ import '../application/partner_invitation_providers.dart';
 import '../application/workspace_providers.dart';
 import '../data/couple_workspace.dart';
 import '../data/supabase_workspace_repository.dart';
+import 'leave_workspace_button.dart';
 
 class PrivateWorkspaceScreen extends ConsumerWidget {
   const PrivateWorkspaceScreen({
@@ -184,6 +185,8 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
                 ],
               ),
             ),
+          if (workspaceDepartureEnabled && usesSupabase && loaded && settings)
+            const LeaveWorkspaceButton(),
         ],
       ),
     );

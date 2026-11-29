@@ -30,7 +30,13 @@ flutter build appbundle --release --dart-define-from-file=supabase.local.json
 
 Build automation can generate the same file or pass each value with `--dart-define`. Dart defines are compiled into the app. Use the publishable client key and keep secret keys, service-role keys, and database passwords off the client.
 
-Normal startup initializes the configured Supabase cloud client. French is the default. Confirmed users go to their existing **Couple workspace**, an incoming partner invitation, or workspace creation. **Account settings** contains profile editing and sign-out. The demo household routes stay outside the Supabase flow.
+Normal startup initializes the configured Supabase cloud client. French is the default. Confirmed members open **Home**, where the workspace card opens the existing couple workspace. Verified users without a workspace see incoming invitations or workspace creation. **Account settings** contains profile editing and sign-out.
+
+Finance, Shopping, Household, and Calendar use the configured Supabase project. The normal build enables them automatically. A disposable development project must have the household migrations through `20261129000700` applied before opening these screens.
+
+Account settings send password changes through the verified email recovery flow. Add `PRIVACY_POLICY_URL`, `TERMS_URL`, and `SUPPORT_URL` to the same Dart configuration only when the project owner has supplied the official HTTPS destinations.
+
+The relationship article library, workspace departure, and account deletion are available for local preview through `ENABLE_RELATIONSHIP_ARTICLES`, `ENABLE_WORKSPACE_DEPARTURE`, and `ENABLE_ACCOUNT_DELETION`. Use these with a disposable project whose corresponding migrations and function are installed. See the [database guide](supabase/README.md) and the [editorial panel guide](admin-panel/README.md).
 
 Partner invitations are in-app. The owner enters an email address, and the intended recipient sees the invitation after verifying that address in SmartCouple. No separate invitation email is sent.
 

@@ -15,10 +15,12 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  flutter_markdown_plus: ^1.0.12
   flutter_riverpod: ^3.5.0
   go_router: ^18.1.4
   intl: ^0.20.3
   supabase_flutter: 2.18.3
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   integration_test:

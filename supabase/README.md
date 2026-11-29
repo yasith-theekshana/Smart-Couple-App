@@ -86,3 +86,19 @@ supabase migration list --linked
 ```
 
 Use CLI prompts for credentials. Keep access tokens and database passwords outside the repository. Apply through the CLI so the deployment is recorded in Supabase's migration history. [Supabase migration guide](https://supabase.com/docs/guides/deployment/database-migrations)
+
+## Household modules
+
+Apply the household migrations `20261129000300` through `20261129000700` before connecting an app build to a development project. The release and debug builds use the same Supabase routes and require no household feature flag.
+
+Use the disposable stack and the environment variables from the verification setup above. Run `household_modules.sql` with PostgreSQL and `household_rest.py` with Python 3 and `websockets==15.0.1`. The Python suite creates local fixture accounts and checks each table with two partners and an unrelated account, verifies the private Database Broadcast over WebSockets, and races two budget inserts. It refuses non-loopback targets.
+
+## Local article and account management previews
+
+Migration `20261129000800` defines articles and editorial access. Run `verification/relationship_articles.sql` on a disposable stack. The [editorial panel guide](../admin-panel/README.md) documents authorized setup.
+
+Migration `20261129000900` serializes departure with invitation acceptance using the workspace row lock. An owner transfers ownership to the remaining partner. When the last member leaves, the workspace is archived and loses its owner reference. No household records are deleted. Pending workspace invitations are revoked. The departing user immediately loses row-level access.
+
+The `delete-account` Edge Function verifies the caller's Auth token and confirms the current password before requesting deletion of that same ID. In the Auth delete transaction the database trigger removes the membership, transfers ownership or archives the workspace, and revokes pending invitations for the deleted email. Auth cascades remove the profile. Household audit references to the deleted account become null, while amounts, dates, and shared records remain. A failed database cleanup aborts deletion atomically. Retry with the same account if it still exists.
+
+Run `verification/workspace_departure.sql` on disposable Supabase. Exercise the Edge Function with disposable Auth users before any hosted deployment. Apply the workspace migration before serving the function. Enable the account deletion build option only after approving and deploying the privileged function.

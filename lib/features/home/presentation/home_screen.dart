@@ -127,13 +127,8 @@ class DashboardSectionTitle extends StatelessWidget {
 }
 
 class DashboardShortcutRow extends StatelessWidget {
-  const DashboardShortcutRow({
-    required this.items,
-    this.enabled = true,
-    super.key,
-  });
+  const DashboardShortcutRow({required this.items, super.key});
   final List<(String, IconData, String)> items;
-  final bool enabled;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -143,9 +138,9 @@ class DashboardShortcutRow extends StatelessWidget {
         if (path == items.last.$3) const SizedBox(width: 12),
         Expanded(
           child: AppCard(
-            border: enabled ? AppColors.gold : AppColors.line,
+            border: AppColors.gold,
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 24),
-            onTap: enabled ? () => context.go(path) : null,
+            onTap: () => context.go(path),
             child: Column(
               children: [
                 Container(
@@ -155,17 +150,10 @@ class DashboardShortcutRow extends StatelessWidget {
                     color: AppColors.field,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(
-                    icon,
-                    color: enabled ? AppColors.navy : AppColors.muted,
-                    size: 21,
-                  ),
+                  child: Icon(icon, color: AppColors.navy, size: 21),
                 ),
                 const SizedBox(height: 13),
-                AppLabel(
-                  label,
-                  color: enabled ? AppColors.navy : AppColors.muted,
-                ),
+                AppLabel(label),
               ],
             ),
           ),

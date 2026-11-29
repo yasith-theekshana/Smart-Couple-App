@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../core/widgets/design_system.dart';
@@ -15,6 +16,7 @@ import '../application/profile_providers.dart';
 import '../application/supabase_profile_providers.dart';
 import '../data/supabase_profile_repository.dart';
 import '../data/user_profile.dart';
+import 'account_removal.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({this.workspaceBack = false, super.key});
@@ -53,6 +55,119 @@ class ProfileScreen extends ConsumerWidget {
               profile: profile,
               usesSupabase: usesSupabase,
             ),
+          if (usesSupabase &&
+              session?.verified == true &&
+              profile?.uid == session?.uid)
+            _AccountPreferences(email: session!.email),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountPreferences extends ConsumerStatefulWidget {
+  const _AccountPreferences({required this.email});
+  final String? email;
+
+  @override
+  ConsumerState<_AccountPreferences> createState() =>
+      _AccountPreferencesState();
+}
+
+class _AccountPreferencesState extends ConsumerState<_AccountPreferences> {
+  bool _sending = false;
+
+  Future<void> _sendRecovery(String email) async {
+    final s = context.strings;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.accountChangePassword),
+        content: Text(s.accountRecoveryConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(s.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(s.authContinue),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    final session = ref.read(authSessionProvider).asData?.value;
+    if (session?.verified != true || session?.email != email) return;
+    setState(() => _sending = true);
+    var message = s.accountRecoverySent;
+    try {
+      await ref
+          .read(passwordResetControllerProvider)
+          .submit(email, context.languageCode);
+    } catch (_) {
+      message = s.accountRecoveryFailed;
+    }
+    if (!mounted) return;
+    setState(() => _sending = false);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _open(Uri uri) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // Fall through to localized feedback.
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.strings.accountLinkFailed)),
+      );
+    }
+  }
+
+  Uri? _https(String config) {
+    final uri = Uri.tryParse(config);
+    return uri != null &&
+            uri.scheme == 'https' &&
+            uri.host.isNotEmpty &&
+            uri.userInfo.isEmpty
+        ? uri
+        : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    const version = String.fromEnvironment(
+      'FLUTTER_BUILD_NAME',
+      defaultValue: '1.0.0',
+    );
+    final email = widget.email;
+    final links = [
+      (
+        s.accountPrivacy,
+        _https(const String.fromEnvironment('PRIVACY_POLICY_URL')),
+      ),
+      (s.accountTerms, _https(const String.fromEnvironment('TERMS_URL'))),
+      (s.accountSupport, _https(const String.fromEnvironment('SUPPORT_URL'))),
+    ];
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (email != null)
+            TextButton(
+              onPressed: _sending ? null : () => _sendRecovery(email),
+              child: Text(s.accountChangePassword),
+            ),
+          for (final (label, uri) in links)
+            if (uri != null)
+              TextButton(onPressed: () => _open(uri), child: Text(label)),
+          Text('${s.accountVersion} $version', textAlign: TextAlign.center),
+          if (accountDeletionEnabled) const AccountRemoval(),
         ],
       ),
     );

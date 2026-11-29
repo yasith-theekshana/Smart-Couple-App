@@ -269,6 +269,16 @@ class _HouseholdScreenState extends ConsumerState<HouseholdScreen> {
             ),
           for (final row in visible ?? const <HouseholdRow>[])
             _recordCard(row, people, locale),
+          if (table == HouseholdTable.calendar && allRows != null) ...[
+            const SizedBox(height: 16),
+            AppLabel(s.householdUpcoming),
+            for (final row in allRows.where(
+              (row) =>
+                  eventIsUpcoming(row, DateTime.now()) &&
+                  !eventOnDay(row, _day),
+            ))
+              _recordCard(row, people, locale),
+          ],
         ],
       ),
     );
