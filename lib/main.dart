@@ -8,6 +8,8 @@ import 'core/errors/app_error_handling.dart';
 import 'features/authentication/application/auth_repository.dart';
 import 'features/authentication/application/supabase_auth_repository.dart';
 import 'features/authentication/presentation/auth_screens.dart';
+import 'features/profile/application/supabase_profile_providers.dart';
+import 'features/profile/data/supabase_profile_repository.dart';
 import 'l10n/app_localizations.dart';
 
 void main() {
@@ -65,6 +67,9 @@ class _SupabaseStartupState extends State<_SupabaseStartup> {
           snapshot.hasData) {
         return ProviderScope(
           overrides: [
+            supabaseProfileRepositoryProvider.overrideWith(
+              (ref) => PostgrestProfileRepository(snapshot.requireData.client),
+            ),
             activeSupabaseAuthProvider.overrideWith((ref) {
               final repository = SupabaseAuthRepository(
                 snapshot.requireData.client.auth,

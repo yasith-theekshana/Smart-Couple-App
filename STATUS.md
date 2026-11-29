@@ -4,7 +4,11 @@ Updated 29 November 2026
 
 ## Current milestone
 
-**Supabase migration Step 03 is implemented. Live email verification is pending.** The existing sign-up, sign-in, verification, and password recovery screens now use Supabase Auth. The app restores regular sessions, observes refresh and logout events, and blocks authenticated navigation until the email is confirmed. The signed-in screen shows account identity and logout. French is the default and English remains available. The Android application ID is `com.smartcouple.app`.
+**Supabase Step 05 is implemented and verified on Android.** Confirmed users open **My profile**. The screen loads the caller's production profile by Auth UUID and initializes a missing profile through `ensure_my_profile()`. It supports username and language edits, refresh, retry, and logout. Email comes from Supabase Auth. The active router blocks unverified accounts and keeps workspace and demo routes out of this flow.
+
+**Supabase Step 04B is deployed.** Production project `rcloiccaojcbohrfcjxx` records migration `20261129000000`. The foundation adds profiles, private couple workspaces, and workspace membership with row-level security. Workspace integration is outside the current Flutter flow. See the [database guide](supabase/README.md) for the schema and verification commands.
+
+**Supabase migration Step 03 is implemented. Live email verification is pending.** The existing sign-up, sign-in, verification, and password recovery screens use Supabase Auth. The app restores regular sessions, observes refresh and logout events, and blocks authenticated navigation until the email is confirmed. French is the default and English remains available. The Android application ID is `com.smartcouple.app`.
 
 The Project URL and Publishable Key are supplied through Dart defines. The local configuration file, `supabase.local.json`, is Git-ignored. Missing or invalid configuration and initialization failures show localized startup messages. See the [README](README.md#local-development) for development and release commands.
 
@@ -13,24 +17,29 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 | Check | Latest result |
 | --- | --- |
 | `flutter pub get` | Succeeded |
-| `flutter analyze` | Passed with no issues |
-| `flutter test` | All 24 tests passed, including six new Auth repository and route tests |
-| Android debug build | Built, installed, and launched on `emulator-5554` |
+| `flutter analyze` | Passed with no issues on the final verification run |
+| `flutter test` | All 27 tests passed, including Supabase repository, profile loading, session isolation, and navigation coverage |
+| Step 05 Android profile | Loaded the existing production profile, saved a temporary username and French preference, and verified both after a cold restart. The database confirmed the write and updated timestamp. The original username and English preference were restored and reloaded. Logout removed the profile from view. |
+| Step 04B SQL | The migration and prepared security suite passed on a disposable Supabase native stack in WSL with PostgreSQL 17.12, including profile initialization and fixture backfill. |
+| Step 04B concurrency | Independent PostgreSQL connections raced to create a workspace for the same user and to claim the same partner seat. Both contenders blocked and then received the expected unique violation. |
+| Step 04B Data API | Local password-authenticated fixtures confirmed own-profile access, cross-user filtering, and rejection of direct membership writes. Anonymous reads were rejected for all three tables. |
+| Hosted preflight and deployment | The production catalog had no conflicting objects. The dry run listed only the approved migration, and the CLI recorded it after deployment. The migration was absent from the checked GitHub refs and nothing was pushed. |
+| Hosted backfill and RLS | All three tables exist with RLS enabled. One of one eligible verified users received a profile matching Auth metadata. The anonymous REST API rejected reads on all three tables. A hosted SQL authenticated-role check using the existing account's identity saw its own profile and had no membership write grants. Two-account REST verification was performed locally. |
+| Android debug build | Rebuilt, installed, and launched on `emulator-5554` for final verification |
 | Android auth links | Both confirmation and recovery URIs resolved to SmartCouple. Malformed callbacks showed the localized error screen, including a recovery callback on cold start. |
 | Supabase cloud Auth | Settings returned HTTP 200 with email auth and signups enabled and email confirmation required. A live login request with invalid credentials returned HTTP 400 and issued no session. |
-| Live account and email flows | Successful sign-up, email confirmation, login, session restoration, logout, and recovery still need an authorized test mailbox and dashboard verification. |
+| Live account and email flows | The first Brevo confirmation email arrived, but opening its link did not return the user to SmartCouple. A resend showed success without a new email arriving. The user later confirmed an account was visible in Supabase and signed in. On the emulator, the signed-in screen survived a cold restart and signing out returned to login. Recovery delivery, password reset, and login with the new password remain unverified. |
 | Firebase startup | The packaged Android manifest excludes Firebase's automatic initialization provider |
 
 ## Repository and backend
 
-- The active local branch is `migration/supabase`. Step 02 and Step 03 changes are uncommitted.
+- Final verification ran on `s/ui` at `1a5fc05`, which contains the Step 02 and Step 03 implementation.
 - The local backup branch `backup/firebase-before-supabase` at `446ce17` preserves the Firebase implementation and its cloud-only startup configuration.
-- Firebase Auth remains available to legacy tests. Normal startup and account actions use Supabase. The Firestore-backed profile and workspace features remain outside the active Supabase flow.
-- No changes were pushed. No Supabase tables or database migrations were deployed.
+- Firebase Auth and Firestore remain available to legacy tests. Normal startup, account actions, and profiles use Supabase. No workspace or invitation features were added in Step 05.
+- No changes were pushed. Only the approved Supabase database foundation migration was deployed.
 
 ## Dashboard and remaining work
 
-1. Confirm that the existing Supabase project's redirect allowlist contains `com.smartcouple.app://auth/confirm` and `com.smartcouple.app://auth/recovery`. Keep email confirmation enabled.
-2. Confirm the custom SMTP settings. Supabase's built-in sender is limited to authorized project team addresses. The [dashboard setup](README.md#supabase-auth-dashboard-setup) documents Brevo Free as an option for external recipients.
-3. Use an authorized mailbox to verify the complete Android account lifecycle, then verify delivery to an external recipient separately.
-4. Wait for approval before migrating the profile and workspace data layer. Partner invitations and the production dashboard remain pending.
+1. The project owner reports that the confirmation and recovery URLs are allowlisted and that Brevo custom SMTP is configured. The public settings endpoint confirmed email auth, signups, and required email confirmation. Verifying delivery and email links requires an inbox interaction. See the [dashboard setup](README.md#supabase-auth-dashboard-setup).
+2. Retry with a fresh confirmation link opened on the same Android installation. If Brevo rewrites the link and the failure persists, use a sender that can leave transactional links intact. Then verify password login, session restoration, logout, recovery delivery, and login with the new password.
+3. Wait for instruction before beginning workspace integration or any later phase. A two-account hosted REST smoke test would require authorized hosted sessions.

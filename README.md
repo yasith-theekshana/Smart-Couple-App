@@ -30,7 +30,7 @@ flutter build appbundle --release --dart-define-from-file=supabase.local.json
 
 Build automation can generate the same file or pass each value with `--dart-define`. Dart defines are compiled into the app. Use the publishable client key and keep secret keys, service-role keys, and database passwords off the client.
 
-Normal startup initializes the configured Supabase cloud client. French is the default. Confirmed users reach a signed-in screen with account identity and logout. The profile, workspace, and demo household screens are outside the active Supabase flow.
+Normal startup initializes the configured Supabase cloud client. French is the default. Confirmed users reach **My profile**, where they can edit their username and language, refresh the profile, or sign out. Workspace and demo household routes remain outside the active Supabase flow.
 
 ## Supabase Auth dashboard setup
 
@@ -53,9 +53,13 @@ With an authorized test mailbox, register on Android, open the confirmation emai
 ## Firebase migration boundaries
 
 - `features/authentication/application/supabase_auth_repository.dart` backs the active authentication scope. `auth_repository.dart` retains the Firebase implementation and its provider for legacy integration tests. Auth screens still map legacy Firebase errors.
-- `features/profile/application/profile_providers.dart` and `features/profile/data/user_profile_repository.dart` retain Firestore profile operations and Firebase Auth display-name synchronization.
+- Supabase profile code reads and updates the caller's `profiles` row and invokes `ensure_my_profile()` if the row is missing. The profile email comes from the Auth session. The Firestore profile path remains available for legacy tests.
 - `features/couple/application/workspace_providers.dart` and `features/couple/data/couple_workspace_repository.dart` retain Firestore workspace operations.
 - The Android application ID stays `com.smartcouple.app`. Firebase SDK packages and project files support the legacy tests. The Android manifest disables native Firebase auto-initialization for the migration branch.
+
+## Supabase database foundation
+
+The Step 04 migration, SQL verification commands, and approval-gated deployment instructions are in the [database guide](supabase/README.md).
 
 ## Legacy Firebase integration tests
 

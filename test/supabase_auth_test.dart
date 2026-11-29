@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,10 @@ import 'package:smart_couple/app/router/app_router.dart';
 import 'package:smart_couple/features/authentication/application/auth_repository.dart';
 import 'package:smart_couple/features/authentication/application/supabase_auth_repository.dart';
 import 'package:smart_couple/features/authentication/presentation/auth_screens.dart';
+import 'package:smart_couple/features/profile/application/supabase_profile_providers.dart';
+import 'package:smart_couple/features/profile/data/supabase_profile_repository.dart';
+import 'package:smart_couple/features/profile/data/user_profile.dart';
+import 'package:smart_couple/features/profile/presentation/profile_screen.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 final _user = <String, Object>{
@@ -96,16 +101,36 @@ fixture(MockClientHandler handler) {
   return (auth: auth, repository: repository, storage: storage);
 }
 
+class _LoadingProfile implements SupabaseProfileRepository {
+  final result = Completer<UserProfile>();
+  var reads = 0;
+
+  @override
+  Future<UserProfile> load(AuthSession session) {
+    reads++;
+    return result.future;
+  }
+
+  @override
+  Future<UserProfile> update(
+    AuthSession session, {
+    String? username,
+    String? language,
+  }) => throw UnimplementedError();
+}
+
 void main() {
   testWidgets('Supabase routing guards demo routes and defaults to French', (
     tester,
   ) async {
     final setup = fixture((_) async => _json({}));
+    final profiles = _LoadingProfile();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           authRepositoryProvider.overrideWithValue(setup.repository),
           activeSupabaseAuthProvider.overrideWithValue(setup.repository),
+          supabaseProfileRepositoryProvider.overrideWithValue(profiles),
         ],
         child: const SmartCoupleApp(),
       ),
@@ -124,13 +149,44 @@ void main() {
       'fr',
     );
 
-    await setup.auth.setInitialSession(jsonEncode(_session()));
+    await setup.auth.setInitialSession(
+      jsonEncode({
+        ..._session(),
+        'user': {..._user, 'email_confirmed_at': null},
+      }),
+    );
     await tester.pumpAndSettle();
-    expect(find.byType(AuthenticatedScreen), findsOneWidget);
+    expect(find.byType(VerifyEmailScreen), findsOneWidget);
+    expect(profiles.reads, 0);
+
+    await setup.auth.setInitialSession(jsonEncode(_session()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(ProfileScreen), findsOneWidget);
+    expect(find.text('Camille'), findsNothing);
+    profiles.result.complete(
+      const UserProfile(
+        uid: 'user-id',
+        username: 'Camille',
+        email: 'camille@example.test',
+        preferredLanguage: 'en',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileScreen), findsOneWidget);
     router.go('/workspace');
     await tester.pumpAndSettle();
-    expect(find.byType(AuthenticatedScreen), findsOneWidget);
+    expect(find.byType(ProfileScreen), findsOneWidget);
     expect(find.text('Camille'), findsOneWidget);
+    expect(
+      Localizations.localeOf(tester.element(find.byType(ProfileScreen)))
+          .languageCode,
+      'en',
+    );
+    await setup.repository.signOut();
+    await tester.pumpAndSettle();
+    expect(find.byType(AuthFormScreen), findsOneWidget);
+    expect(find.text('Camille'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -468,60 +468,6 @@ class AuthLinkErrorScreen extends ConsumerWidget {
   );
 }
 
-class AuthenticatedScreen extends ConsumerStatefulWidget {
-  const AuthenticatedScreen({super.key});
-
-  @override
-  ConsumerState<AuthenticatedScreen> createState() =>
-      _AuthenticatedScreenState();
-}
-
-class _AuthenticatedScreenState extends ConsumerState<AuthenticatedScreen> {
-  bool _busy = false;
-  Object? _error;
-
-  Future<void> _signOut() async {
-    setState(() => _busy = true);
-    try {
-      await ref.read(loginControllerProvider).signOut();
-    } catch (error) {
-      if (mounted) setState(() => _error = error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.strings;
-    final user = ref.watch(authSessionProvider).asData?.value;
-    return Scaffold(
-      body: AppPage(
-        children: [
-          AppHeader(title: s.authSignedIn, back: false),
-          AppCard(
-            border: AppColors.gold,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(user?.name ?? user?.email ?? ''),
-                if (user?.name != null) Text(user!.email),
-                TextButton(
-                  onPressed: () => context.push('/language'),
-                  child: Text(s.language),
-                ),
-                AppButton(s.signOut, onPressed: _busy ? null : _signOut),
-                if (_error != null)
-                  _AuthMessage(_authError(s, _error!), isError: true),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class AuthErrorScreen extends ConsumerWidget {
   const AuthErrorScreen({super.key});
 

@@ -1,13 +1,19 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../../../app/theme/app_theme.dart';
 import '../../../core/widgets/design_system.dart';
 import '../../authentication/application/auth_controllers.dart';
 import '../../authentication/application/auth_repository.dart';
+import '../../authentication/application/supabase_auth_repository.dart';
 import '../application/profile_providers.dart';
+import '../application/supabase_profile_providers.dart';
+import '../data/supabase_profile_repository.dart';
 import '../data/user_profile.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -17,7 +23,10 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(authSessionProvider).asData?.value;
-    final state = ref.watch(activeProfileProvider);
+    final usesSupabase = ref.watch(activeSupabaseAuthProvider) != null;
+    final state = usesSupabase
+        ? ref.watch(supabaseProfileProvider)
+        : ref.watch(activeProfileProvider);
     final profile = state.asData?.value;
     return Scaffold(
       body: AppPage(
@@ -27,8 +36,8 @@ class ProfileScreen extends ConsumerWidget {
             back: workspaceBack,
             onBack: () => context.go('/workspace'),
           ),
-          if (state.hasError)
-            _ProfileStatus(error: state.error)
+          if (state.hasError && !state.isLoading)
+            _ProfileStatus(error: state.error, usesSupabase: usesSupabase)
           else if (state.isLoading ||
               session == null ||
               session.uid != profile?.uid)
@@ -36,10 +45,14 @@ class ProfileScreen extends ConsumerWidget {
                     !state.isLoading &&
                     session?.verified == true &&
                     profile == null
-                ? const _ProfileStatus()
+                ? _ProfileStatus(usesSupabase: usesSupabase)
                 : const AppLoadingIndicator()
           else
-            _ProfileDetails(key: ValueKey(profile!.uid), profile: profile),
+            _ProfileDetails(
+              key: ValueKey(profile!.uid),
+              profile: profile,
+              usesSupabase: usesSupabase,
+            ),
         ],
       ),
     );
@@ -47,8 +60,9 @@ class ProfileScreen extends ConsumerWidget {
 }
 
 class _ProfileStatus extends ConsumerWidget {
-  const _ProfileStatus({this.error});
+  const _ProfileStatus({this.error, required this.usesSupabase});
   final Object? error;
+  final bool usesSupabase;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -62,7 +76,9 @@ class _ProfileStatus extends ConsumerWidget {
           ),
           AppButton(
             s.authRetry,
-            onPressed: () => ref.invalidate(activeProfileProvider),
+            onPressed: () => usesSupabase
+                ? ref.invalidate(supabaseProfileProvider)
+                : ref.invalidate(activeProfileProvider),
           ),
           const AccountSignOutButton(),
         ],
@@ -72,8 +88,13 @@ class _ProfileStatus extends ConsumerWidget {
 }
 
 class _ProfileDetails extends ConsumerStatefulWidget {
-  const _ProfileDetails({required this.profile, super.key});
+  const _ProfileDetails({
+    required this.profile,
+    required this.usesSupabase,
+    super.key,
+  });
   final UserProfile profile;
+  final bool usesSupabase;
 
   @override
   ConsumerState<_ProfileDetails> createState() => _ProfileDetailsState();
@@ -106,9 +127,16 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
     if (_busy || !_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     await _perform(() async {
-      final synced = await ref
-          .read(profileEditorProvider)
-          .save(widget.profile, _username.text, _language);
+      var synced = true;
+      if (widget.usesSupabase) {
+        await ref
+            .read(supabaseProfileProvider.notifier)
+            .save(widget.profile, _username.text, _language);
+      } else {
+        synced = await ref
+            .read(profileEditorProvider)
+            .save(widget.profile, _username.text, _language);
+      }
       if (!mounted) return;
       setState(() {
         _editing = false;
@@ -167,9 +195,14 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
                 label: s.username,
                 controller: _username,
                 enabled: !_busy,
-                validator: (value) => normalizeUsername(value ?? '') == null
-                    ? s.profileUsernameLength
-                    : null,
+                validator: (value) {
+                  final normalize = widget.usesSupabase
+                      ? normalizeSupabaseUsername
+                      : normalizeUsername;
+                  return normalize(value ?? '') == null
+                      ? s.profileUsernameLength
+                      : null;
+                },
               )
             else
               _ProfileField(s.username, profile.username),
@@ -211,7 +244,15 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
               ),
             ] else ...[
               AppButton(s.profileEdit, onPressed: _busy ? null : _edit),
-              if (authName != profile.username || _error is _NameSyncFailure)
+              if (widget.usesSupabase)
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => ref.invalidate(supabaseProfileProvider),
+                  child: Text(s.profileRefresh),
+                ),
+              if (!widget.usesSupabase &&
+                  (authName != profile.username || _error is _NameSyncFailure))
                 TextButton(
                   onPressed: _busy
                       ? null
@@ -304,9 +345,14 @@ class AccountSignOutButtonState extends ConsumerState<AccountSignOutButton> {
 
 String _profileError(BuildContext context, Object error) {
   final s = context.strings;
-  final code = error is FirebaseException ? error.code : null;
+  final code = switch (error) {
+    FirebaseException(:final code) => code,
+    PostgrestException(:final code) => code,
+    TimeoutException() => 'unavailable',
+    _ => null,
+  };
   return switch (code) {
-    'permission-denied' => s.profilePermission,
+    'permission-denied' || '42501' => s.profilePermission,
     'unavailable' ||
     'deadline-exceeded' ||
     'network-request-failed' => s.authNetwork,

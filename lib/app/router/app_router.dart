@@ -77,9 +77,7 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
         return path == '/verify' || path == '/language' ? null : '/verify';
       }
       if (usesSupabase) {
-        return path == '/authenticated' || path == '/language'
-            ? null
-            : '/authenticated';
+        return path == '/profile' ? null : '/profile';
       }
       if (!enableDemoRoutes) {
         final profile = ref.read(activeProfileProvider);
@@ -150,12 +148,12 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
               : const PrivateWorkspaceScreen(settings: true),
         ),
         ('/articles', const ArticleLibrary()),
-        ('/profile', ProfileScreen(workspaceBack: !enableDemoRoutes)),
-        ('/profile-loading', const ProfileScreen()),
         (
-          '/authenticated',
-          usesSupabase ? const AuthenticatedScreen() : const ProfileScreen(),
+          '/profile',
+          ProfileScreen(workspaceBack: !usesSupabase && !enableDemoRoutes),
         ),
+        ('/profile-loading', const ProfileScreen()),
+        ('/authenticated', const ProfileScreen()),
         ('/new-password', const AuthFormScreen(AuthMode.newPassword)),
         ('/auth-link-error', const AuthLinkErrorScreen()),
         ('/settings', const SettingsScreen()),

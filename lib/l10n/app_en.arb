@@ -214,6 +214,7 @@
     }
   },
   "profileEdit": "Edit profile",
+  "profileRefresh": "Refresh profile",
   "profileSaveChanges": "Save changes",
   "profileCreated": "Account created",
   "profileUsernameLength": "Enter a username from 1 to 50 characters.",
@@ -221,7 +222,7 @@
   "profileSavedSyncFailed": "Your profile was saved. Retry syncing the username to your sign-in account.",
   "profileSyncName": "Sync username",
   "profileMissing": "This profile is unavailable. Try loading it again.",
-  "profilePermission": "Firestore denied access to your profile.",
+  "profilePermission": "Access to your profile was denied.",
   "profileFailure": "Something went wrong while accessing your profile.",
   "privateWorkspaceName": "Workspace name",
   "privateWorkspaceNameInvalid": "Enter a workspace name from 1 to 60 characters.",

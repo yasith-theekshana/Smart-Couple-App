@@ -166,10 +166,7 @@ void main() {
       profiles: profiles,
       enableDemoRoutes: false,
     );
-    expect(
-      find.text('Firestore denied access to your profile.'),
-      findsOneWidget,
-    );
+    expect(find.text('Access to your profile was denied.'), findsOneWidget);
     expect(find.text('SIGN OUT'), findsOneWidget);
     profiles.loadError = FirebaseException(
       plugin: 'cloud_firestore',

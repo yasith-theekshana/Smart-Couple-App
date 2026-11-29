@@ -1,0 +1,72 @@
+# SmartCouple database foundation
+
+The Step 04 foundation is deployed. Step 05 connects the Flutter profile to `profiles` and `ensure_my_profile()`. Workspace operations remain outside the active Flutter flow.
+
+## Schema and API access
+
+| Table | Identity and relationships | Authenticated access |
+| --- | --- | --- |
+| `profiles` | `id` is the UUID from `auth.users`. Stores username, preferred language, and timestamps. French is the default. | Verified users can read their own row and update its username and language. |
+| `couples` | Generated UUID. `created_by` references a profile. Stores workspace name, currency, and timestamps. EUR is the default. | Verified members can read their workspace. Creation uses the RPC below. |
+| `couple_members` | Composite key `(couple_id, user_id)` references a couple and a profile. Stores role and join time. | Verified members can read the roster of their own workspace. |
+
+Usernames are 1–50 characters and workspace names are 1–60 characters. Both reject leading or trailing whitespace and control characters. Supported profile languages are `fr` and `en`. Supported currencies are `EUR`, `LKR`, `USD`, `GBP`, `CAD`, `AUD`, and `INR`.
+
+`UNIQUE (user_id)` enforces one workspace per user. The only roles are `owner` and `partner`. `UNIQUE (couple_id, role)` gives each workspace one seat per role, and PostgreSQL enforces both unique constraints under concurrent writes. Database triggers maintain update timestamps. A workspace references the creator's profile with deletion restricted so deleting a creator account cannot silently erase a shared workspace. Account deletion and ownership changes will need a separate lifecycle.
+
+- `ensure_my_profile()` creates or returns the verified caller's own profile. It accepts no user ID or role. It derives initial values from Auth metadata `display_name` and `preferred_language`, falls back to `SmartCouple` and French, and preserves profile edits on later calls. Email remains in Auth.
+- `create_couple(workspace_name, workspace_currency)` creates a workspace and adds the verified caller as its owner in one transaction. The currency argument is optional. If the caller already has a membership, the unique constraint rejects the call and rolls back the workspace insert. The public API exposes no partner enrollment or membership editing in this step.
+- RLS is enabled on all three tables. Grants allow authenticated reads and column-level profile updates. Anonymous clients have no table or RPC access. The policy helpers read verification from the Auth account and membership from a private schema function, avoiding recursive RLS. The definer functions use empty search paths, qualified database objects, and explicit execution grants. Keep `smartcouple_private` out of the Data API's exposed schemas.
+
+The migration backfills existing email-confirmed Supabase accounts without overwriting rows. When a confirmed user has no profile, Flutter calls `ensure_my_profile()` and reloads the row. The migration leaves Firestore data untouched. Firestore UIDs would require an explicit identity mapping before any later import. Legacy profile `coupleId` and workspace `memberIds` map to `couple_members`. Legacy currency values can be carried over explicitly.
+
+## Future tables
+
+| Table | Proposed relationships and access |
+| --- | --- |
+| `invitations` | References a couple and inviter. Store a normalized recipient email privately, state, expiry, and optional accepted-user reference. Limit reads to the authorized inviter and verified recipient. A future acceptance RPC must check consent and expiry, claim the partner seat, and complete the invitation atomically. |
+| `expenses` | References a couple, creator, and payer. Store amount in minor units, currency, category, and expense date. Index by couple and date. Members read and write within their own workspace. |
+| `shopping_items` | References a couple and creator. Store item name, quantity, and completion state. Index by couple and state. |
+| `tasks` | References a couple, creator, and optional assignee. Store title, status, and due date. Scope the assignee to the same workspace and index by couple and due date. |
+| `calendar_events` | References a couple and creator. Store start and end with time zone semantics and validate their order. Index by couple and start time. |
+| `articles` | Store editorial content, locale, slug, and publication status. Use a unique locale/slug key. Allow reads of published content and restrict publishing to an editorial role. |
+
+## Verify locally
+
+Use the Supabase CLI, Docker, and `psql`. Run these commands from the repository root against a disposable development stack. The second command recreates the local database.
+
+```powershell
+supabase start
+supabase db reset --local
+psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/verification/database_foundation.sql
+```
+
+Use the local database password from `supabase status` if prompted. The assertions create synthetic Auth fixtures inside a transaction and roll them back. They use SQL exceptions to signal failure and run directly through `psql`.
+
+Run the separate concurrency check with Python 3 and `psql`. Set `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE` for the disposable local database. Use a local password file so that the independent `psql` processes can connect without prompting. The script verifies that competing transactions actually block, expects the appropriate unique constraint violation, and removes its synthetic accounts and workspace.
+
+```powershell
+python supabase/verification/concurrent_memberships.py
+```
+
+The Supabase CLI also supports an experimental native stack on Linux when Docker is unavailable. For Windows with Ubuntu on WSL, use the Linux CLI and a disposable copy of the project configuration with the native stack option enabled. [Supabase runtime documentation](https://supabase.com/docs/guides/local-development/docker-and-native-runtimes)
+
+## Deploy only after approval
+
+Run the local verification first. Then, from the repository root, authenticate the Supabase CLI, link the existing project, and review the remote migration list and dry run.
+
+```powershell
+supabase login
+supabase link --project-ref rcloiccaojcbohrfcjxx
+supabase migration list --linked
+supabase db push --linked --dry-run
+```
+
+The dry run should list `20261129000000_database_foundation.sql` as the only pending migration for this phase. If it reports unexpected migrations or a history mismatch, resolve that before proceeding. Once the migration is approved and the dry run matches, apply it and verify its recorded version.
+
+```powershell
+supabase db push --linked
+supabase migration list --linked
+```
+
+Use CLI prompts for credentials. Keep access tokens and database passwords outside the repository. Apply through the CLI so the deployment is recorded in Supabase's migration history. [Supabase migration guide](https://supabase.com/docs/guides/deployment/database-migrations)
