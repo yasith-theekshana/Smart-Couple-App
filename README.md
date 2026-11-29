@@ -36,7 +36,9 @@ Finance, Shopping, Household, and Calendar use the configured Supabase project. 
 
 Account settings send password changes through the verified email recovery flow. Add `PRIVACY_POLICY_URL`, `TERMS_URL`, and `SUPPORT_URL` to the same Dart configuration only when the project owner has supplied the official HTTPS destinations.
 
-The relationship article library, workspace departure, and account deletion are available for local preview through `ENABLE_RELATIONSHIP_ARTICLES`, `ENABLE_WORKSPACE_DEPARTURE`, and `ENABLE_ACCOUNT_DELETION`. Use these with a disposable project whose corresponding migrations and function are installed. See the [database guide](supabase/README.md) and the [editorial panel guide](admin-panel/README.md).
+The relationship article library, workspace departure, and account deletion are available for local preview through `ENABLE_RELATIONSHIP_ARTICLES`, `ENABLE_WORKSPACE_DEPARTURE`, and `ENABLE_ACCOUNT_DELETION`. Use these with a disposable project whose corresponding migrations and function are installed. See the [database guide](supabase/README.md).
+
+The administrator website that publishes relationship articles is an independent project, Smart-Couple-Admin-Panel, with its own repository. This repository contains only the mobile app and the shared Supabase backend. The website's backend contract is in [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md).
 
 Partner invitations are in-app. The owner enters an email address, and the intended recipient sees the invitation after verifying that address in SmartCouple. No separate invitation email is sent.
 

@@ -4,17 +4,19 @@ Updated 29 November 2026
 
 ## Current milestone
 
+**The administrator website has been removed from the mobile repository (29 November 2026).** It will be developed as the independent project Smart-Couple-Admin-Panel. The shared article schema, editorial authorization, RLS and SQL security suite stay here. The backend contract is in [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md). References below to the integrated `admin-panel/` editorial panel describe a **superseded** architecture and are kept as history.
+
 **Household migrations are deployed.** Production project `rcloiccaojcbohrfcjxx` records all five household migrations through `20261129000700`. The default app configuration enables Finance, Shopping, Household Tasks, and Calendar. The disabled-shortcut and undeployed-migration descriptions below are preserved as earlier status snapshots.
 
-**Articles and account management have local implementations.** Article publishing, workspace departure, and the account-deletion endpoint have disposable database or HTTP verification. The article and departure migrations and the privileged deletion function await production deployment. The site awaits administrator setup and publication approval.
+**Articles and account management have local implementations.** Article publishing, workspace departure, and the account-deletion endpoint have disposable database or HTTP verification. The article and departure migrations and the privileged deletion function await production deployment. The site awaits administrator setup and publication approval. *(Updated: "the site" is now the independent Smart-Couple-Admin-Panel project, which needs migration `20261129000800` in production and an owner-approved `admin_users` entry before it can publish.)*
 
 **Supabase Step 07 is deployed.** The user reported that invitation creation and acceptance worked. A read-only production query confirmed one accepted invitation tied to a verified partner in a two-member workspace. The fresh test address supplied for follow-up had no registered account or active invitation when checked. Invitations are in-app. Supabase Auth sends the separate email confirmation.
 
 **Email confirmation handoff updated.** The verification screen now offers a direct route to sign-in with the pending email prefilled when the browser handled confirmation. Supabase still verifies the email before granting access. End-to-end confirmation with a fresh inbox and automatic callback remains pending.
 
-**Verified members now land on the SmartCouple dashboard after sign-in and session restoration.** It uses the existing welcome header, shortcut cards, and bottom navigation. The workspace card shows the real workspace, member count, and partner when available. The account avatar opens account settings. Owners can invite a partner while their workspace has an open seat. Finance, shopping, tasks, and calendar shortcuts are visible and disabled until the household feature flag is enabled.
+**Verified members now land on the SmartCouple dashboard after sign-in and session restoration.** It uses the existing welcome header, shortcut cards, and bottom navigation. The workspace card shows the real workspace, member count, and partner when available. The account avatar opens account settings. Owners can invite a partner while their workspace has an open seat. Finance, shopping, tasks, and calendar shortcuts are visible and disabled until the household feature flag is enabled. *(Superseded: the household flag was removed and the shortcuts are active in the normal build.)*
 
-**Steps 08–12 are in progress.** The dashboard is active in the normal build. The finance, shopping, tasks, and calendar screens require the `ENABLE_HOUSEHOLD_MODULES` Dart define. A disposable Supabase stack applied the five new migrations through `20261129000700`. The household SQL suite passed, covering member writes, outsider isolation, anonymous access, protected audit fields, and assignment restrictions. Full REST, Realtime, concurrency, and live two-account checks remain pending. Steps 13–15 remain open.
+**Steps 08–12 are in progress.** The dashboard is active in the normal build. The finance, shopping, tasks, and calendar screens require the `ENABLE_HOUSEHOLD_MODULES` Dart define. A disposable Supabase stack applied the five new migrations through `20261129000700`. The household SQL suite passed, covering member writes, outsider isolation, anonymous access, protected audit fields, and assignment restrictions. Full REST, Realtime, concurrency, and live two-account checks remain pending. Steps 13–15 remain open. *(Superseded: the flag was removed, the migrations are deployed, and the disposable REST, Realtime and concurrency suites passed. The live second-partner check is still pending.)*
 
 **Supabase Step 06 is implemented.** Verified users load their profile and membership before seeing workspace onboarding or the real overview. Workspace creation uses the existing atomic RPC and defaults to EUR. Account settings holds profile editing and logout. Demo household routes are excluded. Production records the owner-only settings migration `20261129000100`.
 
@@ -30,9 +32,11 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 
 | Check | Latest result |
 | --- | --- |
-| `flutter pub get` | Succeeded |
-| `flutter analyze` | Passed with no issues on the final verification run |
-| `flutter test` | All 29 tests passed, including the browser confirmation handoff, Home after workspace creation and invitation acceptance, Home after session restoration, and logout isolation |
+| `flutter pub get` | Succeeded on 29 November 2026 after the administrator panel removal |
+| `flutter analyze` | No issues on 29 November 2026 after the administrator panel removal |
+| `flutter test` | All 31 tests passed on 29 November 2026 after the administrator panel removal. *(Earlier result, superseded: all 29 tests passed, including the browser confirmation handoff, Home after workspace creation and invitation acceptance, Home after session restoration, and logout isolation.)* |
+| Android debug build (admin panel removal) | `flutter build apk --debug --dart-define-from-file=supabase.local.json` built `app-debug.apk` on 29 November 2026. Not installed on the emulator for this task. |
+| Administrator panel removal | `admin-panel/` and `supabase/verification/editorial_browser.py` removed. A repository search found no remaining website code, dependencies or broken `admin-panel` links. The article migration, RLS and `relationship_articles.sql` suite are unchanged. |
 | Android dashboard | Rebuilt and installed the debug APK on `emulator-5554`. Verified that the restored session opens the dashboard with the welcome header, existing Supabase workspace, four disabled household shortcuts, and Home navigation. |
 | Step 07 database and REST | Passed on disposable Supabase with PostgreSQL 17.12. Verified pre-registration and existing-account invitations, email and ownership restrictions, duplicate prevention, expiry, decline, revocation and replay protection. Two simultaneous acceptances waited on the workspace lock. Exactly one joined, the roster stayed at two, and other live invitations were revoked. A fresh Auth session still saw the membership. |
 | Step 07 Android | Debug APK built, installed, and launched on `emulator-5554`. The signed-in owner's invitation form loaded with Send invitation enabled against production. End-to-end testing awaits the authorized recipient account. |
@@ -56,7 +60,11 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 - Step 06 verification ran on `s/ui` at `95dca19` with uncommitted Step 06 changes.
 - The local backup branch `backup/firebase-before-supabase` at `446ce17` preserves the Firebase implementation and its cloud-only startup configuration.
 - Firebase Auth and Firestore remain available to legacy tests. Normal startup, account actions, profiles, workspaces, and partner invitations use Supabase.
-- Production has the database foundation, owner-only workspace settings, and partner invitation migrations. The new household migrations remain local. No changes were pushed.
+- Production has the database foundation, owner-only workspace settings, and partner invitation migrations. The new household migrations remain local. No changes were pushed. *(Superseded: the household migrations through `20261129000700` are deployed. See the current milestone.)*
+- Step 13–14 work is committed as `080f4ad` on `s/ui` and `n/fu`. The administrator panel removal was performed on `n/fu` and is uncommitted. Recovery point: local branch `checkpoint/pre-admin-panel-removal` at `080f4ad`.
+- Administrator panel backup outside the project: `E:/Personal project/Smart Couple mobile app/admin-panel-backup-2026-11-29/` (panel source, browser-test harness, and a Git bundle of the checkpoint branch).
+- Production migrations: `20261129000000` through `20261129000700` deployed. `20261129000800` (articles) and `20261129000900` (workspace departure) are committed locally and not deployed. The `delete-account` Edge Function is not deployed.
+- The administrator website is the independent project Smart-Couple-Admin-Panel. Its backend contract is [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md).
 
 ## Dashboard and remaining work
 
@@ -67,10 +75,13 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 ### Household and subsequent phases
 
 - Verify every dashboard shortcut and bottom tab on the updated production-connected Android build. Verify shared CRUD and persistence with the two authorized partner sessions.
-- Complete Step 13 relationship articles and the web admin panel, Step 14 account and workspace management, and Step 15 final security, localization, and end-to-end verification after household validation.
+- Complete Step 13 relationship articles (the web administrator website is now the independent Smart-Couple-Admin-Panel project; see [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md)), Step 14 account and workspace management, and Step 15 final security, localization, and end-to-end verification after household validation.
 - For the current production household check, sign in as the second partner on the emulator. Verify access to the four `SCQA1129` fixtures, update Shopping, complete the assigned task, and remove the test fixtures after verification.
 - Supply official HTTPS URLs for privacy, terms, and support. Confirm the editorial account and review production rollout of the local article and workspace-departure migrations. Administrator assignment, website publishing, and privileged Edge Function deployment require approval.
 - Finish fresh-inbox email confirmation and recovery, production editorial-to-mobile publication, and final Step 15 verification.
+- Develop and host Smart-Couple-Admin-Panel in its own repository against [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md). It is outside the scope of this repository.
+- Commit the administrator panel removal on `n/fu` when approved.
+- Restore the original SmartCouple mobile UI from the reference website. This awaits separate instructions.
 
 ## Development history
 
@@ -110,7 +121,9 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 
 ### 29 November 2026, 23:29 SLST — Step 13, relationship articles and editorial preview
 
-**Implementation.** Added migration `20261129000800_relationship_articles.sql`, a published-only mobile preview with category filtering and French fallback, and the [React, TypeScript, and Vite editorial panel](admin-panel/README.md). The panel supports secure sign-in, database-managed administrator checks, article search and filters, editing, localized Markdown preview, publish, unpublish, and confirmed deletion. [Original editorial drafts](admin-panel/article-drafts.md) are ready for review.
+**Implementation.** Added migration `20261129000800_relationship_articles.sql`, a published-only mobile preview with category filtering and French fallback, and the React, TypeScript, and Vite editorial panel (`admin-panel/README.md`). The panel supports secure sign-in, database-managed administrator checks, article search and filters, editing, localized Markdown preview, publish, unpublish, and confirmed deletion. Original editorial drafts (`admin-panel/article-drafts.md`) are ready for review.
+
+**Superseded architecture.** The integrated `admin-panel/` directory was removed from this repository on 29 November 2026. Its files remain in commit `080f4ad` on branch `checkpoint/pre-admin-panel-removal` and in the external backup listed in the removal entry below. The migration and SQL suite in this entry remain active.
 
 **Verification status.** The disposable [article SQL suite](supabase/verification/relationship_articles.sql) passed. It verified draft privacy, verified-user access to published articles, denial of normal-user mutation and self-promotion, and server publication timestamps. TypeScript and the Vite production build passed. Production article deployment, authorized administrator assignment, hosting approval, and browser-to-mobile verification remain pending.
 
@@ -119,3 +132,19 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 **Implementation.** Account settings can request a password reset through the existing verified-email flow and show the app version. Official privacy, terms, and support URLs can be supplied through Dart configuration. Migration `20261129000900_workspace_departure.sql` supports leaving, ownership transfer, and archiving an empty workspace. The [account deletion function](supabase/functions/delete-account/index.ts) checks the current caller and password before deletion. Departure and deletion preserve household records.
 
 **Verification status.** The disposable [workspace departure SQL suite](supabase/verification/workspace_departure.sql) passed. The [local account deletion HTTP suite](supabase/verification/account_deletion.py) rejected unauthenticated and wrong-password calls and arbitrary target IDs. It verified owner transfer, archive on final departure, audit cleanup, retry rejection, and continued visibility of shared records to the remaining member. No privileged function was deployed. The destructive controls remain gated in the normal Android build.
+
+### 29 November 2026, 23:50 SLST — Administrator website separated from the mobile repository
+
+**Decision.** The web administrator panel will be developed as the independent project Smart-Couple-Admin-Panel in its own repository. This supersedes the integrated `admin-panel/` architecture recorded in the Step 13 entry. The mobile app keeps only published-article reading. The shared Supabase backend stays in this repository.
+
+**Checkpoint and backup.** Local branch `checkpoint/pre-admin-panel-removal` points to `080f4ad`, which contains the complete Step 13–14 work including the panel source. The panel source (without `node_modules`, `dist` or `test-results`), the panel browser-test harness, and a Git bundle of the checkpoint branch were copied outside the project to `E:/Personal project/Smart Couple mobile app/admin-panel-backup-2026-11-29/`. Nothing was pushed.
+
+**Removed.** The whole `admin-panel/` directory: React and TypeScript source, Vite and TypeScript configuration, Playwright configuration and tests, `package.json`, `package-lock.json`, `.env.example`, `.gitignore`, `README.md`, the editorial drafts, and the untracked `node_modules`, `dist` and `test-results`. Also removed `supabase/verification/editorial_browser.py`, which existed only to run the panel's Playwright tests. The Flutter app had no administrator routes, screens, dependencies or assets, so `pubspec.yaml` and `lib/` are unchanged.
+
+**Preserved.** Migration `20261129000800_relationship_articles.sql` (unmodified and still undeployed), `admin_users`, `is_article_admin()`, the article RLS policies, grants and publication trigger, the `relationship_articles.sql` security suite, the mobile published-article reader, and all feature flags with their defaults (`ENABLE_RELATIONSHIP_ARTICLES`, `ENABLE_WORKSPACE_DEPARTURE` and `ENABLE_ACCOUNT_DELETION` off). No migration, Edge Function or production record was changed or deployed. No mobile UI was changed.
+
+**Documentation.** Added [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md) with the backend contract for the independent website: connection, schema, authorization, RLS, CRUD, publication lifecycle, localization, security restrictions, and integration testing. README.md and supabase/README.md now point to it instead of the removed panel guide.
+
+**Verification status.** `flutter pub get` succeeded. `flutter analyze` reported no issues. All 31 Flutter tests passed, unchanged from the baseline. `flutter build apk --debug --dart-define-from-file=supabase.local.json` built `build/app/outputs/flutter-apk/app-debug.apk`. A repository search found no remaining administrator website code, dependencies or broken `admin-panel` links. The remaining mentions are historical STATUS.md text and the integration guide.
+
+**Remaining work.** Production deployment of `20261129000800` and `20261129000900`, owner-approved administrator assignment, and the `delete-account` Edge Function deployment all still require approval. Development and hosting of Smart-Couple-Admin-Panel happen in its own repository. Mobile UI restoration awaits separate instructions.

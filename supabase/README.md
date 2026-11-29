@@ -95,7 +95,7 @@ Use the disposable stack and the environment variables from the verification set
 
 ## Local article and account management previews
 
-Migration `20261129000800` defines articles and editorial access. Run `verification/relationship_articles.sql` on a disposable stack. The [editorial panel guide](../admin-panel/README.md) documents authorized setup.
+Migration `20261129000800` defines articles and editorial access. Run `verification/relationship_articles.sql` on a disposable stack. The administrator website is an independent project. Its connection, authorization and administrator setup are documented in [ADMIN_PANEL_INTEGRATION.md](../ADMIN_PANEL_INTEGRATION.md).
 
 Migration `20261129000900` serializes departure with invitation acceptance using the workspace row lock. An owner transfers ownership to the remaining partner. When the last member leaves, the workspace is archived and loses its owner reference. No household records are deleted. Pending workspace invitations are revoked. The departing user immediately loses row-level access.
 
