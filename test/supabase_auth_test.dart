@@ -12,7 +12,9 @@ import 'package:smart_couple/features/authentication/application/auth_repository
 import 'package:smart_couple/features/authentication/application/supabase_auth_repository.dart';
 import 'package:smart_couple/features/authentication/presentation/auth_screens.dart';
 import 'package:smart_couple/features/couple/application/supabase_workspace_providers.dart';
+import 'package:smart_couple/features/couple/application/partner_invitation_providers.dart';
 import 'package:smart_couple/features/couple/data/couple_workspace.dart';
+import 'package:smart_couple/features/couple/data/partner_invitation_repository.dart';
 import 'package:smart_couple/features/couple/data/supabase_workspace_repository.dart';
 import 'package:smart_couple/features/couple/presentation/private_workspace_screen.dart';
 import 'package:smart_couple/features/profile/application/supabase_profile_providers.dart';
@@ -155,21 +157,88 @@ class _TestWorkspace implements SupabaseWorkspaceRepository {
   }
 }
 
+class _TestInvitations extends Fake implements PartnerInvitationRepository {
+  _TestInvitations(this.workspaces);
+  final _TestWorkspace workspaces;
+  PartnerInvitation? sent;
+
+  @override
+  Future<List<PartnerInvitation>> outgoing(
+    AuthSession session,
+    String workspace,
+  ) async => [?sent];
+
+  @override
+  Future<void> create(
+    AuthSession session,
+    String workspace,
+    String email,
+  ) async {
+    sent = PartnerInvitation(
+      id: 'sent',
+      status: PartnerInvitationStatus.pending,
+      expiresAt: DateTime.utc(2099),
+      email: email,
+    );
+  }
+
+  @override
+  Future<void> revoke(AuthSession session, String id) async {
+    expect(id, 'sent');
+    sent = PartnerInvitation(
+      id: id,
+      status: PartnerInvitationStatus.revoked,
+      expiresAt: sent!.expiresAt,
+      email: sent!.email,
+    );
+  }
+
+  @override
+  Future<List<PartnerInvitation>> incoming(AuthSession session) async => [
+    PartnerInvitation(
+      id: 'invitation',
+      status: PartnerInvitationStatus.pending,
+      expiresAt: DateTime.utc(2099),
+      workspaceName: 'Shared home',
+      inviterName: 'Morgan',
+    ),
+  ];
+
+  @override
+  Future<void> accept(AuthSession session, String id) async {
+    expect(id, 'invitation');
+    workspaces._workspace = CoupleWorkspace(
+      id: 'shared',
+      name: 'Shared home',
+      createdBy: 'owner',
+      memberIds: ['owner', session.uid],
+      currency: 'EUR',
+    );
+  }
+
+  @override
+  Future<String?> partnerName(AuthSession session, String workspace) async =>
+      'Morgan';
+}
+
 void main() {
   testWidgets('Supabase routing guards demo routes and defaults to French', (
     tester,
   ) async {
     final setup = fixture((_) async => _json({}));
     final profiles = _LoadingProfile();
+    final workspaces = _TestWorkspace();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           authRepositoryProvider.overrideWithValue(setup.repository),
           activeSupabaseAuthProvider.overrideWithValue(setup.repository),
           supabaseProfileRepositoryProvider.overrideWithValue(profiles),
-          supabaseWorkspaceRepositoryProvider.overrideWithValue(
-            _TestWorkspace(),
+          supabaseWorkspaceRepositoryProvider.overrideWithValue(workspaces),
+          partnerInvitationRepositoryProvider.overrideWithValue(
+            _TestInvitations(workspaces),
           ),
+          incomingInvitationsProvider.overrideWith((ref) => const []),
         ],
         child: const SmartCoupleApp(),
       ),
@@ -220,7 +289,7 @@ void main() {
             find.widgetWithText(TextButton, 'Join your partner'),
           )
           .onPressed,
-      isNull,
+      isNotNull,
     );
     expect(find.text('EUR'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).first, 'Our workspace');
@@ -228,6 +297,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Our workspace'), findsOneWidget);
     expect(find.text('1 / 2'), findsOneWidget);
+    await tester.ensureVisible(find.text('INVITE YOUR PARTNER'));
+    await tester.tap(find.text('INVITE YOUR PARTNER'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'partner@example.test',
+    );
+    await tester.tap(find.text('SEND INVITATION'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pending'), findsOneWidget);
+    await tester.ensureVisible(find.text('Cancel invitation'));
+    await tester.tap(find.text('Cancel invitation'));
+    await tester.pumpAndSettle();
+    expect(find.text('Canceled'), findsOneWidget);
     router.go('/finance');
     await tester.pumpAndSettle();
     expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
@@ -240,6 +323,7 @@ void main() {
     await tester.tap(find.text('SAVE CHANGES'));
     await tester.pumpAndSettle();
     expect(find.text('Updated workspace'), findsOneWidget);
+    await tester.ensureVisible(find.text('Account settings'));
     await tester.tap(find.text('Account settings'));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileScreen), findsOneWidget);
@@ -258,6 +342,58 @@ void main() {
     expect(container.read(supabaseWorkspaceProvider).asData?.value, isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'A pending invitation precedes onboarding and acceptance opens the shared workspace',
+    (tester) async {
+      final setup = fixture((_) async => _json({}));
+      final profiles = _LoadingProfile();
+      profiles.result.complete(
+        const UserProfile(
+          uid: 'user-id',
+          username: 'Camille',
+          email: 'camille@example.test',
+          preferredLanguage: 'en',
+        ),
+      );
+      final workspaces = _TestWorkspace();
+      await setup.auth.setInitialSession(jsonEncode(_session()));
+      Widget restoredApp() => ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(setup.repository),
+          activeSupabaseAuthProvider.overrideWithValue(setup.repository),
+          supabaseProfileRepositoryProvider.overrideWithValue(profiles),
+          supabaseWorkspaceRepositoryProvider.overrideWithValue(workspaces),
+          partnerInvitationRepositoryProvider.overrideWithValue(
+            _TestInvitations(workspaces),
+          ),
+        ],
+        child: const SmartCoupleApp(),
+      );
+      await tester.pumpWidget(restoredApp());
+      await tester.pumpAndSettle();
+      expect(find.text('Incoming invitations'), findsOneWidget);
+      expect(find.text('CREATE WORKSPACE'), findsNothing);
+      await tester.tap(find.text('ACCEPT'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
+      expect(find.text('2 / 2'), findsOneWidget);
+      expect(find.text('Morgan'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await setup.auth.setInitialSession(jsonEncode(_session()));
+      await tester.pumpWidget(restoredApp());
+      await tester.pumpAndSettle();
+      expect(find.text('Shared home'), findsOneWidget);
+      expect(find.text('2 / 2'), findsOneWidget);
+      await setup.repository.signOut();
+      await tester.pumpAndSettle();
+      expect(find.byType(AuthFormScreen), findsOneWidget);
+      expect(find.text('Morgan'), findsNothing);
+      expect(find.text('Shared home'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   test('Registration normalizes email, sends metadata and uses PKCE', () async {
     final setup = fixture((request) async {

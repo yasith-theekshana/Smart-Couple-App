@@ -9,6 +9,8 @@ import 'features/authentication/application/auth_repository.dart';
 import 'features/authentication/application/supabase_auth_repository.dart';
 import 'features/authentication/presentation/auth_screens.dart';
 import 'features/couple/application/supabase_workspace_providers.dart';
+import 'features/couple/application/partner_invitation_providers.dart';
+import 'features/couple/data/partner_invitation_repository.dart';
 import 'features/couple/data/supabase_workspace_repository.dart';
 import 'features/profile/application/supabase_profile_providers.dart';
 import 'features/profile/data/supabase_profile_repository.dart';
@@ -69,6 +71,10 @@ class _SupabaseStartupState extends State<_SupabaseStartup> {
           snapshot.hasData) {
         return ProviderScope(
           overrides: [
+            partnerInvitationRepositoryProvider.overrideWith(
+              (ref) =>
+                  PostgrestInvitationRepository(snapshot.requireData.client),
+            ),
             supabaseWorkspaceRepositoryProvider.overrideWith(
               (ref) =>
                   PostgrestWorkspaceRepository(snapshot.requireData.client),

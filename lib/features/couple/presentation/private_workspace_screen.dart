@@ -11,6 +11,7 @@ import '../../profile/application/profile_providers.dart';
 import '../../profile/application/supabase_profile_providers.dart';
 import '../../profile/presentation/profile_screen.dart';
 import '../application/supabase_workspace_providers.dart';
+import '../application/partner_invitation_providers.dart';
 import '../application/workspace_providers.dart';
 import '../data/couple_workspace.dart';
 import '../data/supabase_workspace_repository.dart';
@@ -46,7 +47,17 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
     final workspace = workspaceState.asData?.value;
     final id = usesSupabase ? workspace?.id : profile?.coupleId;
     final loaded =
-        id != null && workspace?.id == id && workspace!.hasMember(profile!.uid);
+        profile != null &&
+        id != null &&
+        workspace?.id == id &&
+        workspace!.hasMember(profile.uid);
+    final checkingInvitations =
+        usesSupabase &&
+        id == null &&
+        ref.watch(incomingInvitationsProvider).isLoading;
+    final partnerName = usesSupabase && loaded && workspace.hasPartner
+        ? ref.watch(connectedPartnerNameProvider)
+        : null;
     return Scaffold(
       body: AppPage(
         children: [
@@ -70,7 +81,8 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
               ),
             )
           else if (profile == null ||
-              (usesSupabase && workspaceState.isLoading))
+              (usesSupabase && workspaceState.isLoading) ||
+              checkingInvitations)
             const AppLoadingIndicator()
           else if (id == null && !workspaceState.hasError)
             _WorkspaceForm(
@@ -117,6 +129,14 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
                   Text(workspace.name, style: AppTypography.heading(26)),
                   const SizedBox(height: 12),
                   _WorkspaceField(s.username, profile.username),
+                  if (partnerName?.asData?.value case final name?)
+                    _WorkspaceField(s.partner, name),
+                  if (partnerName?.hasError == true)
+                    TextButton(
+                      onPressed: () =>
+                          ref.invalidate(connectedPartnerNameProvider),
+                      child: Text(s.authRetry),
+                    ),
                   _WorkspaceField(s.privateCurrency, workspace.currency),
                   _WorkspaceField(
                     s.privateMembers,
@@ -136,9 +156,12 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
                     ),
                   if (!workspace.hasPartner) ...[
                     const SizedBox(height: 12),
-                    if (usesSupabase)
-                      _PartnerEntry(label: s.invitePartner)
-                    else
+                    if (usesSupabase && workspace.isCreator(profile.uid))
+                      AppButton(
+                        s.invitePartner,
+                        onPressed: () => context.go('/workspace/invite'),
+                      )
+                    else if (!usesSupabase)
                       Text(s.privatePartnerPending),
                   ],
                   const SizedBox(height: 12),
@@ -147,6 +170,14 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
                     AppButton(
                       s.workspaceSettings,
                       onPressed: () => context.go('/workspace/settings'),
+                    ),
+                  if (usesSupabase && !settings)
+                    TextButton(
+                      onPressed: () {
+                        ref.invalidate(supabaseWorkspaceProvider);
+                        ref.invalidate(connectedPartnerNameProvider);
+                      },
+                      child: Text(s.workspaceRefresh),
                     ),
                   _ProfileLink(usesSupabase: usesSupabase),
                   const AccountSignOutButton(),
@@ -187,22 +218,6 @@ class _ProfileLink extends StatelessWidget {
     child: Text(
       usesSupabase ? context.strings.accountSettings : context.strings.profile,
     ),
-  );
-}
-
-class _PartnerEntry extends StatelessWidget {
-  const _PartnerEntry({required this.label});
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      TextButton(onPressed: null, child: Text(label)),
-      Text(
-        context.strings.partnerInvitationsUnavailable,
-        textAlign: TextAlign.center,
-      ),
-    ],
   );
 }
 
@@ -332,7 +347,11 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
                 child: Text(s.cancel),
               )
             else if (!busy) ...[
-              if (widget.usesSupabase) _PartnerEntry(label: s.joinPartner),
+              if (widget.usesSupabase)
+                TextButton(
+                  onPressed: () => context.go('/workspace/join'),
+                  child: Text(s.joinPartner),
+                ),
               _ProfileLink(usesSupabase: widget.usesSupabase),
             ],
             AccountSignOutButton(disabled: _saving),

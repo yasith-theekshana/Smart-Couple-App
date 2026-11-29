@@ -4,7 +4,9 @@ Updated 29 November 2026
 
 ## Current milestone
 
-**Supabase Step 06 is implemented.** Verified users load their profile and membership before seeing workspace onboarding or the real overview. Workspace creation uses the existing atomic RPC and defaults to EUR. Account settings holds profile editing and logout. Join and invite entry points are disabled, and demo household routes are excluded. Production records the owner-only settings migration `20261129000100`.
+**Supabase Step 07 is deployed. Two-account production verification is pending.** Workspace owners can create and revoke in-app invitations. Verified recipients see their incoming invitations before workspace creation and can accept or decline. Acceptance joins the existing workspace atomically and revokes competing pending invitations. Connected members see a shared overview with the partner username and a count of two. The invitation flow does not send email.
+
+**Supabase Step 06 is implemented.** Verified users load their profile and membership before seeing workspace onboarding or the real overview. Workspace creation uses the existing atomic RPC and defaults to EUR. Account settings holds profile editing and logout. Demo household routes are excluded. Production records the owner-only settings migration `20261129000100`.
 
 **Supabase Step 05 is implemented and verified on Android.** The profile remains available in account settings. The app loads the caller's production profile by Auth UUID and initializes a missing profile through `ensure_my_profile()`. It supports username and language edits, retry, and logout. Email comes from Supabase Auth.
 
@@ -20,7 +22,10 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 | --- | --- |
 | `flutter pub get` | Succeeded |
 | `flutter analyze` | Passed with no issues on the final verification run |
-| `flutter test` | All 27 tests passed, including Supabase onboarding, workspace settings, account settings, locale, and session isolation coverage |
+| `flutter test` | All 28 tests passed, including owner send and cancel, recipient routing and acceptance, shared membership reload, and logout isolation |
+| Step 07 database and REST | Passed on disposable Supabase with PostgreSQL 17.12. Verified pre-registration and existing-account invitations, email and ownership restrictions, duplicate prevention, expiry, decline, revocation and replay protection. Two simultaneous acceptances waited on the workspace lock. Exactly one joined, the roster stayed at two, and other live invitations were revoked. A fresh Auth session still saw the membership. |
+| Step 07 Android | Debug APK built, installed, and launched on `emulator-5554`. The signed-in owner's invitation form loaded with Send invitation enabled against production. End-to-end testing awaits the authorized recipient account. |
+| Step 07 production | Approved migration `20261129000200_partner_invitations.sql` applied to `rcloiccaojcbohrfcjxx`. Catalog checks confirmed RLS and no direct client invitation or membership writes. The anonymous invitation table and incoming RPC both returned HTTP 401. |
 | Step 06 database security | Local Supabase SQL, two-account REST, and concurrency checks passed. Production returned HTTP 401 for anonymous workspace and membership reads. A rolled-back production test rejected duplicate creation. The deployed settings RPC grants execution to authenticated users and requires verified ownership without granting direct table writes. |
 | Step 06 Android workspace | A workspace created from the app appeared in production with one owner membership. The workspace and member count survived a cold restart. A live currency edit succeeded and was restored to the user's original value. A rolled-back production check confirmed owner name editing. Account settings stayed accessible, and logout removed the profile and workspace from view. |
 | Step 05 Android profile | Loaded the existing production profile, saved a temporary username and French preference, and verified both after a cold restart. The database confirmed the write and updated timestamp. The original username and English preference were restored and reloaded. Logout removed the profile from view. |
@@ -39,11 +44,11 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 
 - Step 06 verification ran on `s/ui` at `95dca19` with uncommitted Step 06 changes.
 - The local backup branch `backup/firebase-before-supabase` at `446ce17` preserves the Firebase implementation and its cloud-only startup configuration.
-- Firebase Auth and Firestore remain available to legacy tests. Normal startup, account actions, profiles, and workspace operations use Supabase. Invitation and dashboard features remain outside the active flow.
+- Firebase Auth and Firestore remain available to legacy tests. Normal startup, account actions, profiles, and workspace operations use Supabase. Invitation functionality requires the pending migration. Dashboard features remain outside the active flow.
 - No changes were pushed. The database foundation and owner-only workspace settings migrations were deployed.
 
 ## Dashboard and remaining work
 
 1. The project owner reports that the confirmation and recovery URLs are allowlisted and that Brevo custom SMTP is configured. The public settings endpoint confirmed email auth, signups, and required email confirmation. Verifying delivery and email links requires an inbox interaction. See the [dashboard setup](README.md#supabase-auth-dashboard-setup).
 2. Retry with a fresh confirmation link opened on the same Android installation. If Brevo rewrites the link and the failure persists, use a sender that can leave transactional links intact. Then verify password login, session restoration, logout, recovery delivery, and login with the new password.
-3. Wait for instruction before starting partner invitations. A two-account hosted REST smoke test would require authorized hosted sessions.
+3. Verify production invitation creation and acceptance with two authorized accounts, including any email-verification inbox steps.

@@ -10,7 +10,9 @@ import '../../features/authentication/application/auth_controllers.dart';
 import '../../features/authentication/application/supabase_auth_repository.dart';
 import '../../features/authentication/presentation/auth_screens.dart';
 import '../../features/calendar/presentation/calendar_screen.dart';
+import '../../features/couple/application/partner_invitation_providers.dart';
 import '../../features/couple/application/supabase_workspace_providers.dart';
+import '../../features/couple/presentation/partner_invitation_screen.dart';
 import '../../features/couple/presentation/workspace_screen.dart';
 import '../../features/couple/presentation/private_workspace_screen.dart';
 import '../../features/profile/application/profile_providers.dart';
@@ -26,11 +28,22 @@ final appRouterProvider = Provider<GoRouter>(createAppRouter);
 GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
   final usesSupabase = ref.watch(activeSupabaseAuthProvider) != null;
   final refresh = ValueNotifier(0);
+  final lifecycle = usesSupabase
+      ? AppLifecycleListener(
+          onResume: () {
+            ref.invalidate(supabaseWorkspaceProvider);
+            ref.invalidate(incomingInvitationsProvider);
+            ref.invalidate(outgoingInvitationsProvider);
+            ref.invalidate(connectedPartnerNameProvider);
+          },
+        )
+      : null;
   ref.listen(authSessionProvider, (_, _) => refresh.value++);
   ref.listen(registrationControllerProvider, (_, _) => refresh.value++);
   if (usesSupabase) {
     ref.listen(supabaseAuthFlowProvider, (_, _) => refresh.value++);
     ref.listen(supabaseWorkspaceProvider, (_, _) => refresh.value++);
+    ref.listen(incomingInvitationsProvider, (_, _) => refresh.value++);
   } else if (!enableDemoRoutes) {
     ref.listen(activeProfileProvider, (_, _) => refresh.value++);
   }
@@ -79,16 +92,27 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
         return path == '/verify' || path == '/language' ? null : '/verify';
       }
       if (usesSupabase) {
-        if (path == '/workspace' || path == '/account/profile') return null;
+        final workspaceState = ref.read(supabaseWorkspaceProvider);
+        final workspace = workspaceState.asData?.value;
+        final member = workspace?.hasMember(user.uid) == true;
+        if (path == '/account/profile') return null;
+        if (path == '/workspace/join' && !member) return null;
         if (path == '/workspace/settings' &&
-            ref
-                    .read(supabaseWorkspaceProvider)
-                    .asData
-                    ?.value
-                    ?.hasMember(user.uid) ==
-                true) {
+            (member || workspaceState.isLoading)) {
           return null;
         }
+        if (path == '/workspace/invite' &&
+            (workspaceState.isLoading ||
+                (member && workspace!.isCreator(user.uid)))) {
+          return null;
+        }
+        if (!member) {
+          final incoming = ref.read(incomingInvitationsProvider);
+          if (incoming.hasError || incoming.asData?.value.isNotEmpty == true) {
+            return '/workspace/join';
+          }
+        }
+        if (path == '/workspace') return null;
         return '/workspace';
       }
       if (!enableDemoRoutes) {
@@ -166,6 +190,10 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
         ),
         if (usesSupabase)
           ('/account/profile', const ProfileScreen(workspaceBack: true)),
+        if (usesSupabase)
+          ('/workspace/invite', const PartnerInvitationScreen(outgoing: true)),
+        if (usesSupabase)
+          ('/workspace/join', const PartnerInvitationScreen(outgoing: false)),
         if (!usesSupabase) ('/articles', const ArticleLibrary()),
         if (!usesSupabase)
           ('/profile', ProfileScreen(workspaceBack: !enableDemoRoutes)),
@@ -193,6 +221,7 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
     errorBuilder: (context, _) => ErrorScreen(onGoHome: () => context.go('/')),
   );
   ref.onDispose(() {
+    lifecycle?.dispose();
     router.dispose();
     refresh.dispose();
   });

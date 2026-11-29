@@ -30,7 +30,9 @@ flutter build appbundle --release --dart-define-from-file=supabase.local.json
 
 Build automation can generate the same file or pass each value with `--dart-define`. Dart defines are compiled into the app. Use the publishable client key and keep secret keys, service-role keys, and database passwords off the client.
 
-Normal startup initializes the configured Supabase cloud client. French is the default. Confirmed users go to **Couple workspace**. The app loads their profile and membership, then shows workspace creation or the existing workspace overview. **Account settings** contains profile editing and sign-out. The demo household routes stay outside the Supabase flow.
+Normal startup initializes the configured Supabase cloud client. French is the default. Confirmed users go to their existing **Couple workspace**, an incoming partner invitation, or workspace creation. **Account settings** contains profile editing and sign-out. The demo household routes stay outside the Supabase flow.
+
+Partner invitations are in-app. The owner enters an email address, and the intended recipient sees the invitation after verifying that address in SmartCouple. No separate invitation email is sent.
 
 ## Supabase Auth dashboard setup
 

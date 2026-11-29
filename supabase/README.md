@@ -21,11 +21,19 @@ Usernames are 1–50 characters and workspace names are 1–60 characters. Both 
 
 The migration backfills existing email-confirmed Supabase accounts without overwriting rows. When a confirmed user has no profile, Flutter calls `ensure_my_profile()` and reloads the row. The migration leaves Firestore data untouched. Firestore UIDs would require an explicit identity mapping before any later import. Legacy profile `coupleId` and workspace `memberIds` map to `couple_members`. Legacy currency values can be carried over explicitly.
 
+## Partner invitations
+
+The deployed Step 07 migration adds `invitations`.
+
+- Invitation rows have RLS and no client table grants. The create, outgoing, and revoke RPCs require verified workspace ownership. The incoming, accept, and decline RPCs match the current verified email. Creating an invitation does not look up the recipient's account.
+- PostgreSQL sets a 24-hour expiration. Reads report overdue pending invitations as expired, and accepting or declining checks the server clock. New creation retires overdue pending rows before inserting, and a partial unique index protects each workspace/email pair.
+- Acceptance locks the workspace and invitation, claims the partner membership, records acceptance and revokes other live invitations in one transaction. The Step 04 membership constraints remain the final protection against simultaneous joins across workspaces.
+- Members can retrieve only their connected partner's username through a separate membership-checked RPC. Flutter refreshes workspace and invitation state on resume and after explicit actions. Invitation rows are kept out of Realtime.
+
 ## Future tables
 
 | Table | Proposed relationships and access |
 | --- | --- |
-| `invitations` | References a couple and inviter. Store a normalized recipient email privately, state, expiry, and optional accepted-user reference. Limit reads to the authorized inviter and verified recipient. A future acceptance RPC must check consent and expiry, claim the partner seat, and complete the invitation atomically. |
 | `expenses` | References a couple, creator, and payer. Store amount in minor units, currency, category, and expense date. Index by couple and date. Members read and write within their own workspace. |
 | `shopping_items` | References a couple and creator. Store item name, quantity, and completion state. Index by couple and state. |
 | `tasks` | References a couple, creator, and optional assignee. Store title, status, and due date. Scope the assignee to the same workspace and index by couple and due date. |
@@ -49,6 +57,12 @@ Run the separate concurrency check with Python 3 and `psql`. Set `PGHOST`, `PGPO
 
 ```powershell
 python supabase/verification/concurrent_memberships.py
+```
+
+For the invitation REST and acceptance race suite, set `SUPABASE_LOCAL_URL`, `SUPABASE_LOCAL_PUBLIC_KEY`, and `SUPABASE_LOCAL_ADMIN_KEY` from the disposable stack in the test process environment, alongside the same local PostgreSQL connection settings. The admin key is used only to create synthetic Auth fixtures on localhost. The test signs those accounts in and calls the application RPCs with their normal sessions.
+
+```powershell
+python supabase/verification/partner_invitations.py
 ```
 
 The Supabase CLI also supports an experimental native stack on Linux when Docker is unavailable. For Windows with Ubuntu on WSL, use the Linux CLI and a disposable copy of the project configuration with the native stack option enabled. [Supabase runtime documentation](https://supabase.com/docs/guides/local-development/docker-and-native-runtimes)
