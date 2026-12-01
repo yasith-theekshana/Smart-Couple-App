@@ -710,3 +710,26 @@ Objective: preserve the approved baseline and verify the first workspace currenc
     - Add expense opened Finance on Expenses for December, both before Finance had been opened and after Finance had been left on Dashboard.
     - New Event opened the usual event form, which was cancelled.
   - No errors in logcat. Screenshots: `build/finance-integration-fix/c01`–`c03`. No production record was created or changed.
+
+### 2026-12-02 02:06 SLST — Calendar: upcoming list, filter and red expired dots (owner request)
+
+- **Branch.** `new/uii`, parent `4b6de7e`. No database change.
+- **Changes** (`calendar_view.dart`).
+  - **Opening Calendar** no longer slides up today's day sheet: the panel starts closed. Tapping a day still opens that day's sheet.
+  - **Upcoming** section under the grid:
+    - every event that has not ended (all months, `calendar_events` without a month filter);
+    - every payment occurrence from today to 90 days ahead (`finance_occurrences`, so recurring expenses appear once per date);
+    - sorted by date; each card shows the date (and time for timed events) and opens the event or expense editor;
+    - its own loading, empty ("Nothing planned in the next 3 months") and Try Again states.
+  - **Filter chips** All / Events / Payments apply to the grid dots and the Upcoming list. Tasks show only under All.
+  - **Expired:** on days before today, event and payment dots are red (`AppColors.danger`), with a "● Expired" legend under the grid.
+  - Strings in English and French: `calendarFilterAll`, `calendarFilterEvents`, `calendarFilterPayments`, `calendarNoUpcoming`, `calendarExpired`.
+- **Tests.** New `test/calendar_upcoming_test.dart` (3 tests): no sheet on open, only future items in Upcoming, the filter, and red dots for yesterday's event and payment (the filter removes the payment dot).
+- **Verification.**
+  - `flutter analyze`: no issues. `flutter test`: 76/76. `git diff --check`: clean.
+  - Production build on `emulator-5554`, view only:
+    - Calendar opened on the grid with no sheet.
+    - Upcoming listed "vehicale rent" (Thu 17 Dec, LKR 75,000.00) and "new event 1" (Fri 18 Dec).
+    - December has no past items. November showed a red dot on the 29th (the past `SCQA1129` fixture event).
+    - No errors in logcat. Screenshots: `build/finance-integration-fix/u01`–`u03`.
+  - No production record was changed.

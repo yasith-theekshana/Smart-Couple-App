@@ -15,6 +15,13 @@ import 'household_data.dart';
 
 enum _Kind { finance, chore, event }
 
+/// Calendar filter: everything, only events, or only payments (expenses).
+enum _Filter { all, events, payments }
+
+/// How far ahead the Upcoming list looks for payments (recurring expenses
+/// repeat without end, so the list needs a horizon).
+const _upcomingDays = 90;
+
 typedef _Activity = ({
   _Kind kind,
   HouseholdRow row,
@@ -43,7 +50,16 @@ class _CalendarViewState extends ConsumerState<CalendarView>
     with HouseholdActions, SingleTickerProviderStateMixin {
   DateTime _day = DateUtils.dateOnly(DateTime.now());
   late DateTime _month = DateTime(_day.year, _day.month);
-  late final _panel = AnimationController.unbounded(vsync: this, value: 1);
+  // The day sheet starts closed: opening Calendar shows the month and the
+  // Upcoming list. Tapping a day opens its sheet.
+  late final _panel = AnimationController.unbounded(vsync: this, value: 0);
+  _Filter _filter = _Filter.all;
+
+  bool _shows(_Kind kind) => switch (_filter) {
+    _Filter.all => true,
+    _Filter.events => kind == _Kind.event,
+    _Filter.payments => kind == _Kind.finance,
+  };
 
   static const _spring = SpringDescription(
     mass: 1,
@@ -129,6 +145,78 @@ class _CalendarViewState extends ConsumerState<CalendarView>
     ];
   }
 
+  /// Coming events (not yet ended) and payments (today onwards, within
+  /// [_upcomingDays]) in date order, after the filter.
+  List<_Activity> _upcoming(
+    DateTime now,
+    List<HouseholdRow> events,
+    List<ExpenseOccurrence> expenses,
+    List<WorkspacePerson> people,
+    String locale,
+  ) {
+    final s = context.strings;
+    final today = DateUtils.dateOnly(now);
+    final date = DateFormat.MMMEd(locale);
+    final time = DateFormat.Hm(locale);
+    DateTime start(HouseholdRow row) => row['all_day'] == true
+        ? DateTime.parse(row['start_date'] as String)
+        : DateTime.parse(row['starts_at'] as String).toLocal();
+    final items = <(DateTime, _Activity)>[
+      if (_shows(_Kind.finance))
+        for (final occurrence in expenses.where(
+          (row) => !row.occurrenceOn.isBefore(today),
+        ))
+          (
+            occurrence.occurrenceOn,
+            (
+              kind: _Kind.finance,
+              row: const <String, dynamic>{},
+              expense: occurrence,
+              title: occurrence.title,
+              who: [
+                for (final payment in occurrence.payments)
+                  personName(payment.memberId, people, s.householdFormerMember),
+              ].join(' & '),
+              trailing: currencyText(
+                occurrence.amountMinor,
+                occurrence.currency,
+                locale,
+              ),
+              time: date.format(occurrence.occurrenceOn),
+            ),
+          ),
+      if (_shows(_Kind.event))
+        for (final row in events.where((row) => eventIsUpcoming(row, now)))
+          (
+            start(row),
+            (
+              kind: _Kind.event,
+              row: row,
+              expense: null,
+              title: row['title'] as String,
+              who: (row['category'] as String?)?.isNotEmpty == true
+                  ? row['category'] as String
+                  : null,
+              trailing: null,
+              time: row['all_day'] == true
+                  ? '${date.format(start(row))} · ${s.householdAllDay}'
+                  : '${date.format(start(row))} · ${time.format(start(row))}',
+            ),
+          ),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    return [for (final (_, activity) in items) activity];
+  }
+
+  void _open(_Activity activity) => activity.expense != null
+      ? openExpenseEditor(context, ref, occurrence: activity.expense)
+      : openEditor(
+          activity.kind == _Kind.chore
+              ? HouseholdTable.tasks
+              : HouseholdTable.calendar,
+          row: activity.row,
+          day: _day,
+        );
+
   /// Opens Finance on its Expenses tab, on the month shown here.
   void _openExpenses() {
     ref
@@ -161,6 +249,30 @@ class _CalendarViewState extends ConsumerState<CalendarView>
         const <WorkspacePerson>[];
     final today = _activities(_day, events, expenses, tasks, people, locale);
     final ready = ref.watch(householdScopeProvider) != null && !busy;
+    final now = DateTime.now();
+    final todayDate = DateUtils.dateOnly(now);
+    // Upcoming list: all events (any month) and payments from today.
+    const allEventsQuery = (table: HouseholdTable.calendar, month: null);
+    final upcomingRange = (
+      from: todayDate,
+      to: todayDate.add(const Duration(days: _upcomingDays)),
+    );
+    final upcomingState = ref.watch(householdRowsProvider(allEventsQuery));
+    final upcomingPayments = ref.watch(
+      financeOccurrencesProvider(upcomingRange),
+    );
+    final upcoming = _upcoming(
+      now,
+      upcomingState.asData?.value ?? const <HouseholdRow>[],
+      upcomingPayments.asData?.value ?? const <ExpenseOccurrence>[],
+      people,
+      locale,
+    );
+    final upcomingLoading =
+        upcomingState.isLoading || upcomingPayments.isLoading;
+    final upcomingFailed =
+        (upcomingState.hasError || upcomingPayments.hasError) &&
+        !upcomingLoading;
 
     return Scaffold(
       body: SafeArea(
@@ -215,6 +327,17 @@ class _CalendarViewState extends ConsumerState<CalendarView>
                     onRetry: () =>
                         ref.invalidate(householdRowsProvider(eventQuery)),
                   ),
+                // Filter for the month dots and the Upcoming list.
+                AppChoiceChips<_Filter>(
+                  options: [
+                    (_Filter.all, s.calendarFilterAll),
+                    (_Filter.events, s.calendarFilterEvents),
+                    (_Filter.payments, s.calendarFilterPayments),
+                  ],
+                  value: _filter,
+                  onChanged: (value) => setState(() => _filter = value),
+                ),
+                const SizedBox(height: 16),
                 _Weekdays(locale: locale),
                 const SizedBox(height: 8),
                 _MonthGrid(
@@ -229,8 +352,9 @@ class _CalendarViewState extends ConsumerState<CalendarView>
                       people,
                       locale,
                     ))
-                      activity.kind,
+                      if (_shows(activity.kind)) activity.kind,
                   },
+                  today: todayDate,
                   onSelect: (day) {
                     setState(() {
                       _day = day;
@@ -242,6 +366,35 @@ class _CalendarViewState extends ConsumerState<CalendarView>
                   },
                 ),
                 if (busy || eventState.isLoading) const AppLoadingIndicator(),
+                const SizedBox(height: 12),
+                const _ExpiredLegend(),
+                const SizedBox(height: 28),
+                AppSectionTitle(s.householdUpcoming),
+                if (upcomingFailed)
+                  HouseholdLoadFailure(
+                    onRetry: () => ref
+                      ..invalidate(householdRowsProvider(allEventsQuery))
+                      ..invalidate(financeOccurrencesProvider(upcomingRange)),
+                  )
+                else if (upcoming.isEmpty && upcomingLoading)
+                  const AppLoadingIndicator()
+                else if (upcoming.isEmpty)
+                  AppEmptyState(
+                    message: s.calendarNoUpcoming,
+                    faIcon: FontAwesomeIcons.calendarCheck,
+                  )
+                else
+                  for (final activity in upcoming)
+                    _ActivityCard(
+                      activity: activity,
+                      onTap: () => _open(activity),
+                      onDelete: activity.kind == _Kind.event && !busy
+                          ? () => deleteRecord(
+                              HouseholdTable.calendar,
+                              activity.row['id'] as String,
+                            )
+                          : null,
+                    ),
               ],
             ),
             Positioned.fill(
@@ -259,19 +412,7 @@ class _CalendarViewState extends ConsumerState<CalendarView>
                   count: s.calendarActivities(today.length),
                   activities: today,
                   onClose: () => _sheet(false),
-                  onOpen: (activity) => activity.expense != null
-                      ? openExpenseEditor(
-                          context,
-                          ref,
-                          occurrence: activity.expense,
-                        )
-                      : openEditor(
-                          activity.kind == _Kind.chore
-                              ? HouseholdTable.tasks
-                              : HouseholdTable.calendar,
-                          row: activity.row,
-                          day: _day,
-                        ),
+                  onOpen: _open,
                   onDelete: busy
                       ? null
                       : (activity) => deleteRecord(
@@ -366,11 +507,15 @@ class _MonthGrid extends StatelessWidget {
     required this.month,
     required this.selected,
     required this.kinds,
+    required this.today,
     required this.onSelect,
   });
   final DateTime month;
   final DateTime selected;
   final Set<_Kind> Function(DateTime) kinds;
+
+  /// Days before this one are past: their events and payments are expired.
+  final DateTime today;
   final ValueChanged<DateTime> onSelect;
 
   @override
@@ -396,6 +541,7 @@ class _MonthGrid extends StatelessWidget {
             inMonth: day.month == month.month,
             selected: DateUtils.isSameDay(day, selected),
             kinds: kinds(day),
+            past: day.isBefore(today),
             label: DateFormat.yMMMMEEEEd(locale).format(day),
             onTap: () => onSelect(day),
           ),
@@ -410,6 +556,7 @@ class _DayCell extends StatelessWidget {
     required this.inMonth,
     required this.selected,
     required this.kinds,
+    required this.past,
     required this.label,
     required this.onTap,
   });
@@ -417,6 +564,9 @@ class _DayCell extends StatelessWidget {
   final bool inMonth;
   final bool selected;
   final Set<_Kind> kinds;
+
+  /// A past day: its event and payment dots turn red (expired).
+  final bool past;
   final String label;
   final VoidCallback onTap;
 
@@ -467,11 +617,23 @@ class _DayCell extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       if (kinds.contains(_Kind.finance))
-                        dot(selected ? Colors.white : AppColors.gold),
+                        dot(
+                          past
+                              ? AppColors.danger
+                              : selected
+                              ? Colors.white
+                              : AppColors.gold,
+                        ),
                       if (kinds.contains(_Kind.chore))
                         dot(selected ? AppColors.gold : AppColors.navy),
                       if (kinds.contains(_Kind.event))
-                        dot(selected ? Colors.white : _pink),
+                        dot(
+                          past
+                              ? AppColors.danger
+                              : selected
+                              ? Colors.white
+                              : _pink,
+                        ),
                     ],
                   ),
                 ),
@@ -843,4 +1005,30 @@ class _AddMenu extends StatelessWidget {
       child: Opacity(opacity: enabled ? 1 : 0.5, child: child),
     );
   }
+}
+
+/// Legend under the month grid: a red dot means expired.
+class _ExpiredLegend extends StatelessWidget {
+  const _ExpiredLegend();
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      Container(
+        width: 6,
+        height: 6,
+        decoration: const BoxDecoration(
+          color: AppColors.danger,
+          shape: BoxShape.circle,
+        ),
+      ),
+      const SizedBox(width: 6),
+      AppLabel(
+        context.strings.calendarExpired,
+        color: AppColors.gray400,
+        size: 8,
+      ),
+    ],
+  );
 }
