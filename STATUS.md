@@ -653,3 +653,31 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   - The one existing item (`SCQA1129Shopping`) is on the main list with price 0 and is otherwise unchanged.
 - **Android (production build, view only).** Shopping shows Main Shopping List; Total 1, To Buy 1, Est. Budget 0.00 Rs; Create list, History and Delete; the list chip; Qty, Unit and Est. Price (Rs); and the item "1 • 0.00 Rs". No errors in logcat. Screenshot: `build/finance-integration-fix/p10-shopping-prod.png`. No production record was created or changed.
 - **Pending.** `0800` and `0900` (need `db push --include-all` when approved). Nothing pushed to Git.
+
+### 2026-12-02 01:38 SLST — Shopping tab audit (audit only, no changes)
+
+- **Branch.** `new/uii` at `71a0f0e`. Code, database and production data were read only; nothing was modified.
+- **Production data** (read-only):
+  - 2 lists and 6 items (4 in named lists, 2 on the main list), none bought.
+  - No item has a category; one item has an empty unit (the `SCQA1129Shopping` fixture).
+  - Completion audit fields are consistent.
+  - Column grants match the migration: `couple_id` is insert-only, and there are no audit-field grants.
+- **No P0 or P1 defects. Security is sound:** member-only RLS, composite foreign key against cross-workspace lists, protected audit fields, and anonymous access refused.
+- **Findings (P3).**
+  1. A failed list creation always says "A list with this name already exists", even for network errors, on top of the generic save-error message.
+  2. A failure to load the lists is silent: only the main list is shown and there is no Try Again.
+  3. Quick add uses the raw selected list ID, so an item added while a just-deleted list is still selected fails with a foreign-key error.
+  4. The editor shows quantity as "1.0" (PostgREST numeric) where the card shows "1".
+  5. Quantities with more than 3 decimals are rounded silently by `numeric(10,3)`.
+  6. Quick add offers 6 fixed units; the editor accepts free text.
+  7. The Est. price label uppercases the currency symbol ("RS").
+  8. Symbol-after-number formatting ("7.00$") is unusual for USD and GBP.
+  9. `clearPurchased` and the `shoppingBought`, `householdClear` and `householdClearConfirm` strings are now unused.
+- **Functional gaps.**
+  - No rename-list or move-item-between-lists control (the database supports both).
+  - No "clear bought items only".
+  - History is a list switcher; lists are not archived.
+  - Est. Budget includes bought items (as in the reference).
+  - Home "Pending" counts every list.
+- **Not verified.** Two physical devices on production; the REST/Realtime suite for shopping lists (`household_rest.py` needs Python `websockets`).
+- **Leftover fixture.** `SCQA1129Shopping` is still in production.
