@@ -309,7 +309,7 @@ class _FinanceViewState extends ConsumerState<FinanceView> {
                       Expanded(child: AppLabel(s.financeTransaction, size: 10)),
                       for (final (index, person) in columns.indexed)
                         SizedBox(
-                          width: 72,
+                          width: _amountColumnWidth,
                           child: Text(
                             person.name.toUpperCase(),
                             textAlign: TextAlign.right,
@@ -1053,26 +1053,30 @@ class _ExpenseRow extends StatelessWidget {
                   ],
                 ),
               ),
+              // One line per amount, like the reference table: the member's
+              // payment, or 0.00 when they did not pay. Long amounts shrink
+              // instead of wrapping.
               for (final (index, person) in columns.indexed)
-                SizedBox(
-                  width: 72,
-                  child: Text(
-                    row.paidBy(person.id) == 0
-                        ? '—'
-                        : money(row.paidBy(person.id)),
-                    textAlign: TextAlign.right,
-                    style:
-                        AppTypography.body(
-                          11,
-                          row.paidBy(person.id) == 0
-                              ? AppColors.gray200
-                              : index == 0
-                              ? AppColors.gold
-                              : AppColors.navy,
-                          FontWeight.w700,
-                        ).copyWith(
-                          fontFeatures: const [FontFeature.liningFigures()],
-                        ),
+                Container(
+                  width: _amountColumnWidth,
+                  padding: const EdgeInsets.only(left: 8),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      tableAmount(row.paidBy(person.id), row.currency, locale),
+                      maxLines: 1,
+                      softWrap: false,
+                      textAlign: TextAlign.right,
+                      style:
+                          AppTypography.body(
+                            11,
+                            index == 0 ? AppColors.gold : AppColors.navy,
+                            FontWeight.w700,
+                          ).copyWith(
+                            fontFeatures: const [FontFeature.liningFigures()],
+                          ),
+                    ),
                   ),
                 ),
               if (columns.isEmpty)
@@ -1086,26 +1090,85 @@ class _ExpenseRow extends StatelessWidget {
                 ),
               SizedBox(
                 width: 28,
-                child: Tooltip(
-                  message: s.householdDelete,
-                  child: Pressable(
-                    onTap: onDelete,
-                    semanticLabel: s.householdDelete,
-                    child: const Padding(
-                      padding: EdgeInsets.all(6),
-                      child: FaIcon(
-                        FontAwesomeIcons.solidTrashCan,
-                        size: 10,
-                        color: AppColors.gray300,
-                      ),
-                    ),
-                  ),
-                ),
+                child: _RowMenu(onEdit: onTap, onDelete: onDelete),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Width of each member's amount column, shared by the header and rows.
+const double _amountColumnWidth = 84;
+
+enum _RowAction { edit, delete }
+
+/// Three-dot menu at the end of an expense row: Edit and Delete. Delete asks
+/// for confirmation in [deleteExpenseOccurrence]; Edit opens the editor,
+/// which confirms before saving.
+class _RowMenu extends StatelessWidget {
+  const _RowMenu({required this.onEdit, required this.onDelete});
+  final VoidCallback onEdit;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    PopupMenuItem<_RowAction> item(
+      _RowAction value,
+      FaIconData icon,
+      String label,
+      Color color, {
+      bool enabled = true,
+    }) => PopupMenuItem(
+      value: value,
+      enabled: enabled,
+      height: 44,
+      child: Row(
+        children: [
+          FaIcon(icon, size: 12, color: color),
+          const SizedBox(width: 12),
+          Text(label, style: AppTypography.body(12, color, FontWeight.w600)),
+        ],
+      ),
+    );
+    return PopupMenuButton<_RowAction>(
+      tooltip: s.householdActions,
+      padding: EdgeInsets.zero,
+      iconSize: 12,
+      color: AppColors.paper,
+      elevation: 6,
+      position: PopupMenuPosition.under,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppColors.gray100),
+      ),
+      icon: const FaIcon(
+        FontAwesomeIcons.ellipsisVertical,
+        size: 12,
+        color: AppColors.gray400,
+      ),
+      onSelected: (action) => switch (action) {
+        _RowAction.edit => onEdit(),
+        _RowAction.delete => onDelete?.call(),
+      },
+      itemBuilder: (_) => [
+        item(
+          _RowAction.edit,
+          FontAwesomeIcons.pen,
+          s.householdEdit,
+          AppColors.navy,
+        ),
+        item(
+          _RowAction.delete,
+          FontAwesomeIcons.solidTrashCan,
+          s.householdDelete,
+          AppColors.danger,
+          enabled: onDelete != null,
+        ),
+      ],
     );
   }
 }

@@ -567,3 +567,25 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   1. Two-partner production check: create and edit through the forms, with live sync on a second device or account, using disposable `SCQA*` records that are removed afterwards.
   2. Decide on `0800` and `0900`.
   3. Release a build from this branch (production now has the schema it requires).
+
+### 2026-12-02 00:07 SLST — Finance Expenses table and editor changes requested by the owner
+
+- **Branch.** `new/uii`, parent `a81e60b`. The owner explicitly asked for these UI changes, overriding the earlier "no UI change" restriction for these items only.
+- **Expenses table.**
+  - Each member's amount is on one line in the reference style ("50,000.00 Rs", "60.00€"). Long values shrink instead of wrapping (previously "LKR50,000.\n00").
+  - A member who did not pay shows 0.00 in the column colour instead of a dash.
+  - Amount columns are 84 px with an 8 px gap, in both header and rows.
+- **Row menu.** The trash icon is replaced by a three-dot menu with Edit (navy) and Delete (red).
+  - Delete keeps the existing confirmation, including the occurrence, following or whole-series choice for recurring expenses.
+  - Tapping the row still opens the editor.
+- **Edit confirmation.** Saving changes to an existing expense now asks "Save changes?" (French: "Enregistrer les modifications ?"). New expenses save directly.
+- **Expense form.** The "Who is responsible" section (No debt, Equal, Percentage, Amounts, One partner, plus the debt preview) is removed. Step 2 keeps date, payer (member, member, Both), amounts and recurrence.
+  - New expenses are saved with no responsibility rule, so they no longer create automatic debts. The Debts tab still supports manual balances and settlements.
+  - Editing an existing expense keeps its stored rule. The owner's two production expenses use "one partner" (`full`).
+- **Files.** `finance_view.dart`, `finance_widgets.dart` (`tableAmount`), `expense_editor.dart`, `app_en.arb` and `app_fr.arb` (`householdActions`, `financeSaveChangesTitle`, `financeSaveChangesConfirm`), and `test/finance_view_test.dart` (Expenses amount format updated for the requested change, plus 2 new tests).
+- **Verification.**
+  - `flutter analyze`: no issues. `flutter test`: 68/68. `git diff --check`: clean.
+  - Production-config debug build on `emulator-5554`: the table, menu, delete confirmation (cancelled), edit step 2 without the responsibility section, and the "Save changes?" dialog (cancelled) were all checked.
+  - **No production record was created, changed or deleted.** A read-only query confirmed Hospital's `updated_at` equals its `created_at` and `expense_skips` is empty.
+  - Note: one earlier automated tap sequence changed form fields on screen; validation blocked that save and the form was cancelled.
+  - Screenshots: `build/finance-integration-fix/e01`–`e08` and `f01`–`f02`.

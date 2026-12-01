@@ -7,6 +7,7 @@ import 'package:smart_couple/app/theme/app_theme.dart';
 import 'package:smart_couple/features/couple/data/couple_workspace.dart';
 import 'package:smart_couple/features/household/finance_data.dart';
 import 'package:smart_couple/features/household/finance_view.dart';
+import 'package:smart_couple/features/household/finance_widgets.dart';
 import 'package:smart_couple/features/household/household_data.dart';
 import 'package:smart_couple/l10n/app_localizations.dart';
 
@@ -220,8 +221,32 @@ void main() {
     await _pump(tester);
     await _openTab(tester, 'EXPENSES');
     expect(find.text('Dinner out'), findsOneWidget);
-    expect(find.text(_eur(6000)), findsOneWidget);
-    expect(find.text(_eur(4000)), findsOneWidget);
+    // One-line table amounts, like the reference ("60.00€").
+    expect(find.text('60.00€'), findsOneWidget);
+    expect(find.text('40.00€'), findsOneWidget);
+  });
+
+  testWidgets('A partner who did not pay shows 0.00 and rows have a menu', (
+    tester,
+  ) async {
+    await _pump(tester, spend: 125000);
+    await _openTab(tester, 'EXPENSES');
+    // Rent is paid by Alex only: Sam's column shows 0.00€, not a dash.
+    expect(find.text('1,250.00€'), findsOneWidget);
+    expect(find.text('0.00€'), findsOneWidget);
+    expect(find.text('—'), findsNothing);
+    // The last column is a three-dot menu with Edit and Delete.
+    expect(find.byTooltip('Actions'), findsNWidgets(2));
+    await tester.tap(find.byTooltip('Actions').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+  });
+
+  test('Table amounts keep letter symbols apart', () {
+    expect(tableAmount(1000000, 'LKR', 'en'), contains('10,000.00'));
+    expect(tableAmount(1000000, 'LKR', 'en'), isNot(contains('\n')));
+    expect(tableAmount(0, 'EUR', 'en'), '0.00€');
   });
 
   testWidgets('Analysis renders overspending without overflow (AUD-003)', (

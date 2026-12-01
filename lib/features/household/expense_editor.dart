@@ -300,11 +300,13 @@ class _ExpenseEditorState extends ConsumerState<ExpenseEditor> {
       });
       return;
     }
+    final source = _source;
+    if (source != null && !await _confirmChanges(s)) return;
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _error = null;
     });
-    final source = _source;
     final scoped = source != null && source.recurring;
     try {
       await widget.repository.saveExpense(
@@ -323,6 +325,30 @@ class _ExpenseEditorState extends ConsumerState<ExpenseEditor> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  /// Asks before an existing expense is changed. New expenses save directly.
+  Future<bool> _confirmChanges(AppLocalizations s) async =>
+      await showAppDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AppDialog(
+          title: s.financeSaveChangesTitle,
+          icon: FontAwesomeIcons.pen,
+          actions: [
+            AppButton(
+              s.cancel,
+              outlined: true,
+              onPressed: () => Navigator.pop(dialogContext, false),
+            ),
+            AppButton(
+              s.financeConfirm,
+              tone: AppButtonTone.gold,
+              onPressed: () => Navigator.pop(dialogContext, true),
+            ),
+          ],
+          child: Text(s.financeSaveChangesConfirm),
+        ),
+      ) ==
+      true;
 
   // -- Categories -----------------------------------------------------------
 
@@ -516,22 +542,6 @@ class _ExpenseEditorState extends ConsumerState<ExpenseEditor> {
     ],
   );
 
-  String? _preview(AppLocalizations s, String locale) {
-    if (_mode == Responsibility.none || !_twoMembers) return null;
-    final total = _total;
-    if (total == null) return null;
-    final shares = _shares(total);
-    if (shares == null) return null;
-    final first = _people[0];
-    final second = _people[1];
-    final balance = (_payments?[first.id] ?? 0) - shares[0];
-    if (balance == 0) return s.financeNoReimbursement;
-    final amount = currencyText(balance.abs(), _currency, locale);
-    return balance > 0
-        ? s.financeOwesAmount(second.name, first.name, amount)
-        : s.financeOwesAmount(first.name, second.name, amount);
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
@@ -539,7 +549,6 @@ class _ExpenseEditorState extends ConsumerState<ExpenseEditor> {
     final symbol = currencySymbol(_currency, locale);
     final source = _source;
     final scoped = source != null && source.recurring;
-    final preview = _preview(s, locale);
     final payerChoice = switch (_payerOrder) {
       final payers when payers.length > 1 => 'both',
       [final single] => single,
@@ -619,44 +628,9 @@ class _ExpenseEditorState extends ConsumerState<ExpenseEditor> {
               ),
               const SizedBox(height: 20),
             ],
-            if (_twoMembers) ...[
-              _choices<Responsibility>(
-                s.financeResponsibility,
-                _mode,
-                [
-                  (Responsibility.none, s.financeSplitNone),
-                  (Responsibility.equal, s.financeSplitEqual),
-                  (Responsibility.percent, s.financeSplitPercent),
-                  (Responsibility.amount, s.financeSplitAmount),
-                  (Responsibility.full, s.financeSplitFull),
-                ],
-                (value) => _mode = value,
-                color: AppColors.gold,
-              ),
-              if (_mode == Responsibility.full)
-                _choices<String?>(s.financeSplitFull, _fullMember, [
-                  for (final person in _people) (person.id, person.name),
-                ], (value) => _fullMember = value),
-              if (_mode == Responsibility.percent)
-                _memberFields(
-                  [for (final person in _people) person.id],
-                  _percent,
-                  s.financePercentOf,
-                  suffix: '%',
-                ),
-              if (_mode == Responsibility.amount)
-                _memberFields(
-                  [for (final person in _people) person.id],
-                  _share,
-                  s.financeShareOf,
-                  suffix: symbol,
-                ),
-              if (preview != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 20, left: 4),
-                  child: AppLabel(preview, color: AppColors.gold, size: 9),
-                ),
-            ],
+            // The form only asks who paid and how much. New expenses have no
+            // responsibility split; an existing expense keeps its stored
+            // rule when edited.
             if (scoped)
               _choices<SeriesScope>(s.financeApplyTo, _applyTo, [
                 (SeriesScope.occurrence, s.financeThisOccurrence),

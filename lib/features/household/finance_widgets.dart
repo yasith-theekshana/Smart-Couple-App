@@ -453,6 +453,19 @@ class FinanceDateField extends StatelessWidget {
 String currencySymbol(String currency, String locale) =>
     NumberFormat.simpleCurrency(locale: locale, name: currency).currencySymbol;
 
+/// Compact amount for the expense table, like the reference ("1,250.00€",
+/// "0.00€"). Letter symbols such as "Rs" are separated by a space.
+String tableAmount(int minor, String currency, String locale) {
+  final number = NumberFormat.decimalPatternDigits(
+    locale: locale,
+    decimalDigits: 2,
+  ).format(minor / 100);
+  final symbol = currencySymbol(currency, locale);
+  return RegExp(r'[A-Za-z]').hasMatch(symbol)
+      ? '$number $symbol'
+      : '$number$symbol';
+}
+
 /// Localized message for a failed finance request.
 String financeErrorText(AppLocalizations s, Object error) =>
     switch (financeError(error)) {
