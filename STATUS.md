@@ -589,3 +589,21 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   - **No production record was created, changed or deleted.** A read-only query confirmed Hospital's `updated_at` equals its `created_at` and `expense_skips` is empty.
   - Note: one earlier automated tap sequence changed form fields on screen; validation blocked that save and the form was cancelled.
   - Screenshots: `build/finance-integration-fix/e01`–`e08` and `f01`–`f02`.
+
+### 2026-12-02 00:21 SLST — Production Finance data audit (owner request)
+
+- **Branch.** `new/uii` at `c6f8f48`. No code, frontend or migration change.
+- **Owner concerns.**
+  1. **"75000 is stored as 7500000".** By design. `amount_minor` stores the smallest currency unit, so 75,000.00 LKR is 7,500,000 and the app divides by 100. All tables use integer minor units to avoid rounding errors.
+  2. **"A shared expense has responsibility none".** By design for the current form. The shared split is stored in `expense_payments` (vehicale rent: test1 25,000.00 + test2 50,000.00 = 75,000.00). `responsibility` is the debt-sharing rule, and the form no longer sets it (removed at the owner's request), so new expenses store `none`. The owner confirmed that sharing means choosing Both and entering each partner's amount, and asked for no frontend change.
+- **Audit results** (read-only transactions):
+  - Payments equal the total for every expense with payment rows. The legacy row had none, as expected.
+  - No cross-workspace or non-member payments.
+  - Shares are consistent (Home rent: `full`, test2).
+  - Budgets: household 200,000; allocations 125,000 and 75,000; December, non-recurring.
+  - Category "Health".
+  - The Home rent December skip ("this month only" delete).
+  - Manual balances: 100.00 and 200.00.
+  - One 50,000.00 settlement by test2 in December.
+- **Finding, reported and not changed.** December's settlement exceeds its current balance by about 49,900.00, which the ledger shows as credit. This most likely happened because the settled Hospital expense was deleted afterwards. The owner did not request a warning.
+- **Production write (owner-approved).** Deleted the old fixture `SCQA1129Expense` (12.34 LKR, 29 Nov 2026) in a guarded transaction that required exactly one row. It had no dependent rows. The other `SCQA1129` fixtures (shopping item, task, calendar event) were not touched.
