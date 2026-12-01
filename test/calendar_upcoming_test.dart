@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:smart_couple/app/theme/app_theme.dart';
 import 'package:smart_couple/features/couple/data/couple_workspace.dart';
 import 'package:smart_couple/features/household/calendar_view.dart';
@@ -36,7 +37,7 @@ ExpenseOccurrence _payment(String title, DateTime day) => ExpenseOccurrence(
   shares: const [],
 );
 
-Future<void> _pump(WidgetTester tester) async {
+Future<void> _pump(WidgetTester tester, {GoRouter? router}) async {
   tester.view.physicalSize = const Size(1080, 4800);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
@@ -74,22 +75,32 @@ Future<void> _pump(WidgetTester tester) async {
           ],
         ),
       ],
-      child: MaterialApp(
-        theme: AppTheme.light,
-        locale: const Locale('en'),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        home: const CalendarView(),
-      ),
+      child: router == null
+          ? MaterialApp(
+              theme: AppTheme.light,
+              locale: const Locale('en'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: _delegates,
+              home: const CalendarView(),
+            )
+          : MaterialApp.router(
+              theme: AppTheme.light,
+              locale: const Locale('en'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: _delegates,
+              routerConfig: router,
+            ),
     ),
   );
   await tester.pumpAndSettle();
 }
+
+const _delegates = [
+  AppLocalizations.delegate,
+  GlobalMaterialLocalizations.delegate,
+  GlobalWidgetsLocalizations.delegate,
+  GlobalCupertinoLocalizations.delegate,
+];
 
 int _redDots(WidgetTester tester) => tester
     .widgetList<Container>(find.byType(Container))
@@ -163,5 +174,55 @@ void main() {
     await tester.tap(find.byTooltip('Hide calendar'));
     await tester.pumpAndSettle();
     expect(find.text('MON'), findsNothing);
+  });
+
+  testWidgets('Reopening the Calendar tab starts on Upcoming again', (
+    tester,
+  ) async {
+    // Two kept-alive tabs, like the app's bottom navigation.
+    final router = GoRouter(
+      initialLocation: '/calendar',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (_, _, shell) => shell,
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/calendar',
+                  builder: (_, _) => const CalendarView(),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/home',
+                  builder: (_, _) => const Scaffold(body: Text('home')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await _pump(tester, router: router);
+    await tester.tap(find.byTooltip('Choose what to show'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Expired'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Show calendar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Past dinner'), findsOneWidget);
+
+    router.go('/home');
+    await tester.pumpAndSettle();
+    router.go('/calendar');
+    await tester.pumpAndSettle();
+    expect(find.text('UPCOMING'), findsOneWidget);
+    expect(find.text('Birthday'), findsOneWidget);
+    expect(find.text('Past dinner'), findsNothing);
+    expect(find.text('MON'), findsNothing); // Grid hidden again.
   });
 }

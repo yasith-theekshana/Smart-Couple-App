@@ -85,8 +85,42 @@ class _CalendarViewState extends ConsumerState<CalendarView>
     );
   }
 
+  // Each time the Calendar tab is opened (bottom navigation or the Home
+  // shortcut) it starts again on the Upcoming list: the tab stays alive in
+  // the background, so a previous Expired view or open grid would remain.
+  GoRouter? _router;
+  bool _onCalendar = true;
+
+  bool _routeIsCalendar() =>
+      _router?.routerDelegate.currentConfiguration.uri.path == '/calendar';
+
+  void _routeChanged() {
+    final onCalendar = _routeIsCalendar();
+    if (onCalendar && !_onCalendar && mounted) {
+      setState(() {
+        _when = _When.upcoming;
+        _filter = _Filter.all;
+        _showGrid = false;
+      });
+      _panel.value = 0;
+    }
+    _onCalendar = onCalendar;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final router = GoRouter.maybeOf(context);
+    if (router != _router) {
+      _router?.routerDelegate.removeListener(_routeChanged);
+      _router = router?..routerDelegate.addListener(_routeChanged);
+      _onCalendar = _routeIsCalendar();
+    }
+  }
+
   @override
   void dispose() {
+    _router?.routerDelegate.removeListener(_routeChanged);
     _panel.dispose();
     super.dispose();
   }

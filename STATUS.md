@@ -763,3 +763,13 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   - `flutter analyze`: no issues. `flutter test`: 77/77. `git diff --check`: clean.
   - Production build on `emulator-5554`, view only: no chip row; the UPCOMING heading opened the menu; choosing Expired changed the heading and listed the 29 Nov event. No errors in logcat. Screenshots: `build/finance-integration-fix/w01`–`w02`.
   - No production record was changed.
+
+### 2026-12-02 02:24 SLST — Calendar: every opening of the tab starts on Upcoming (owner request)
+
+- **Branch.** `new/uii`, parent `11ecd7b`. No database change.
+- **Problem.** The bottom-navigation tabs are a kept-alive `StatefulShellRoute.indexedStack`, so Calendar kept its last state (Expired, the open grid or a day sheet) when the user came back.
+- **Change** (`calendar_view.dart`). Calendar listens to `GoRouter.routerDelegate`. When the location changes to `/calendar` from another page, through the bottom tab or the Home shortcut, it resets to Upcoming, the All filter, the grid hidden and the day sheet closed. The listener is attached in `didChangeDependencies` and removed in `dispose`; without a router (unit tests) nothing changes.
+- **Tests.** New test in `test/calendar_upcoming_test.dart` with a real two-branch `StatefulShellRoute`: Expired and the grid, leave, return, and expect Upcoming with the grid hidden. It fails on the previous code ("Found 0 widgets with text UPCOMING") and passes now.
+- **Verification.**
+  - `flutter analyze`: no issues. `flutter test`: 78/78. `git diff --check`: clean.
+  - Production build on `emulator-5554`, view only: Expired, then the Home tab, then Agenda showed UPCOMING with vehicale rent first. Expired, then Home, then the Calendar shortcut also showed UPCOMING. No errors in logcat. No production record was changed.
