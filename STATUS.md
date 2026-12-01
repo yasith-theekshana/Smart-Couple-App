@@ -535,3 +535,35 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   - **No historical currency conflicts.** No `split_minor` values and no non-positive amounts.
 - **Catalog.** None of the Finance functions or tables exist yet. The `household_budgets` constraints `household_budgets_amount_minor_check` and `household_budgets_couple_id_month_currency_key` exist with the names the Finance migration drops.
 - **Production writes.** None. **Deployment.** Not started; awaiting the owner's explicit choice of Option A or B.
+
+### 2026-12-01 23:55 SLST — Finance deployment: Option B deployed to production and verified
+
+- **Approval.** The project owner explicitly approved Option B (Finance migrations only) in this session.
+- **Procedure.**
+  1. `20261129000800` and `20261129000900` were moved out of `supabase/migrations/` for the push.
+  2. `npx supabase db push --remote --dry-run` listed exactly `20261201000000_finance_foundation.sql`, `20261201000100_finance_debts.sql` and `20261201000200_membership_realtime.sql`.
+  3. `npx supabase db push --remote --yes` applied all three without errors.
+  4. The two held files were moved back immediately and are unchanged; the working tree was clean.
+- **Migration history.** Remote is now `0000`–`0700` plus `20261201000000`, `0100` and `0200`. `0800` and `0900` remain undeployed. Deploying them later needs `supabase db push --remote --include-all`.
+- **Post-deployment checks.**
+  - **Anonymous probes.** Finance tables, the six Finance RPCs and the new columns now return `401 42501` (previously `PGRST202`/`PGRST205`/`42703`). `set_budget_plan`, `save_expense` and `delete_expense` rejected the blank probe values (`22P02`/`22007`) before reaching the privilege check, so the catalog confirmed them instead.
+  - **Catalog** (read-only transaction):
+    - RLS is on for all 6 tables, with 1–3 policies each.
+    - All 9 RPCs are executable by `authenticated` and not `anon`.
+    - There are no `anon` table grants.
+    - The `broadcast_expense_categories`, `_expense_skips`, `_finance_debts`, `_finance_settlements`, `_couple_members`, `_couples` and `_profile_names` triggers exist.
+  - **Data preserved.** 2 expenses (LKR, same total) and 1 budget (LKR, same amount, now `household`, non-recurring).
+- **Android, production build `9abec33` on `emulator-5554`.** Viewing only; no records were created.
+  - **Home:** Finance caption LKR 10,000.00.
+  - **Dashboard:** December target Rs 120,000; allocations not set.
+  - **Expenses:** "Home rent", Dec 1, LKR 10,000.00.
+  - **Debts:** introduction, then the empty ledger ("No balances yet").
+  - **Analysis:** savings LKR 110,000.00 at 8%.
+  - **Calendar:** Home rent on December 1.
+  - Zero `[finance]` failures in logcat.
+  - Screenshots: `build/finance-integration-fix/d01`–`d05`.
+- **Resolution.** **The Finance load failure is resolved in production** for the signed-in partner.
+- **Remaining.**
+  1. Two-partner production check: create and edit through the forms, with live sync on a second device or account, using disposable `SCQA*` records that are removed afterwards.
+  2. Decide on `0800` and `0900`.
+  3. Release a build from this branch (production now has the schema it requires).
