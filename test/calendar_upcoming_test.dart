@@ -116,8 +116,13 @@ void main() {
 
   testWidgets('Expired shows past events and payments', (tester) async {
     await _pump(tester);
-    await tester.tap(find.text('EXPIRED').first);
+    // The Upcoming/Expired chips are gone: the list heading is a dropdown.
+    expect(find.text('EXPIRED'), findsNothing);
+    await tester.tap(find.byTooltip('Choose what to show'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Expired'));
+    await tester.pumpAndSettle();
+    expect(find.text('EXPIRED'), findsOneWidget); // The heading.
     expect(find.text('Past dinner'), findsOneWidget);
     expect(find.text('Old bill'), findsOneWidget);
     expect(find.text('Birthday'), findsNothing);

@@ -753,3 +753,13 @@ Objective: preserve the approved baseline and verify the first workspace currenc
     - The calendar icon showed the December grid with the legend.
     - No errors in logcat. Screenshots: `build/finance-integration-fix/v01`–`v03`.
   - No production record was changed.
+
+### 2026-12-02 02:19 SLST — Calendar: Upcoming/Expired moved into the list heading dropdown (owner request)
+
+- **Branch.** `new/uii`, parent `00593e9`. No database change.
+- **Change.** The Upcoming / Expired chip row is removed. The list heading (section-title style with a gold chevron) is a dropdown: tapping it opens a menu with Upcoming and Expired (in red), marks the selected option with a gold check, and changes the heading. The All / Events / Payments chips are unchanged. New string `calendarChooseList` ("Choose what to show" / "Choisir l'affichage") for the tooltip.
+- **Files.** `calendar_view.dart` (`_WhenSelect`), `app_en.arb`, `app_fr.arb`, and `test/calendar_upcoming_test.dart` (the Expired test now uses the dropdown and checks the chips are gone).
+- **Verification.**
+  - `flutter analyze`: no issues. `flutter test`: 77/77. `git diff --check`: clean.
+  - Production build on `emulator-5554`, view only: no chip row; the UPCOMING heading opened the menu; choosing Expired changed the heading and listed the 29 Nov event. No errors in logcat. Screenshots: `build/finance-integration-fix/w01`–`w02`.
+  - No production record was changed.

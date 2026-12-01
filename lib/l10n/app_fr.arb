@@ -465,6 +465,7 @@
   "calendarShowMonth": "Afficher le calendrier",
   "calendarHideMonth": "Masquer le calendrier",
   "calendarNoExpired": "Rien d'expiré au cours des 3 derniers mois",
+  "calendarChooseList": "Choisir l'affichage",
   "calendarEditEvent": "Modifier l'événement",
   "financeDebts": "Dettes",
   "financeTargetBudget": "Budget ciblé",

@@ -339,16 +339,8 @@ class _CalendarViewState extends ConsumerState<CalendarView>
                     ],
                   ),
                 ),
-                // Filters: upcoming or expired, and the item type.
-                AppChoiceChips<_When>(
-                  options: [
-                    (_When.upcoming, s.householdUpcoming),
-                    (_When.expired, s.calendarExpired),
-                  ],
-                  value: _when,
-                  onChanged: (value) => setState(() => _when = value),
-                ),
-                const SizedBox(height: 8),
+                // Item type filter. Upcoming or expired is chosen from the
+                // list heading below.
                 AppChoiceChips<_Filter>(
                   options: [
                     (_Filter.all, s.calendarFilterAll),
@@ -408,8 +400,9 @@ class _CalendarViewState extends ConsumerState<CalendarView>
                   const SizedBox(height: 28),
                 ],
                 if (busy) const AppLoadingIndicator(),
-                AppSectionTitle(
-                  expiredView ? s.calendarExpired : s.householdUpcoming,
+                _WhenSelect(
+                  value: _when,
+                  onChanged: (value) => setState(() => _when = value),
                 ),
                 if (agendaFailed)
                   HouseholdLoadFailure(
@@ -1118,6 +1111,91 @@ class _GridToggle extends StatelessWidget {
               FontAwesomeIcons.solidCalendarDays,
               size: 14,
               color: open ? Colors.white : AppColors.navy,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// List heading that is also a dropdown: tapping it offers Upcoming and
+/// Expired. Same type as a section title, with a gold chevron.
+class _WhenSelect extends StatelessWidget {
+  const _WhenSelect({required this.value, required this.onChanged});
+  final _When value;
+  final ValueChanged<_When> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    String label(_When when) => switch (when) {
+      _When.upcoming => s.householdUpcoming,
+      _When.expired => s.calendarExpired,
+    };
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 16),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: PopupMenuButton<_When>(
+          tooltip: s.calendarChooseList,
+          initialValue: value,
+          padding: EdgeInsets.zero,
+          color: AppColors.paper,
+          elevation: 6,
+          position: PopupMenuPosition.under,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: AppColors.gray100),
+          ),
+          onSelected: onChanged,
+          itemBuilder: (_) => [
+            for (final when in _When.values)
+              PopupMenuItem(
+                value: when,
+                height: 44,
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 20,
+                      child: when == value
+                          ? const FaIcon(
+                              FontAwesomeIcons.check,
+                              size: 11,
+                              color: AppColors.gold,
+                            )
+                          : null,
+                    ),
+                    Text(
+                      label(when),
+                      style: AppTypography.body(
+                        12,
+                        when == _When.expired
+                            ? AppColors.danger
+                            : AppColors.navy,
+                        FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label(value).toUpperCase(),
+                  style: AppTypography.section(),
+                ),
+                const SizedBox(width: 8),
+                const FaIcon(
+                  FontAwesomeIcons.chevronDown,
+                  size: 10,
+                  color: AppColors.gold,
+                ),
+              ],
             ),
           ),
         ),
