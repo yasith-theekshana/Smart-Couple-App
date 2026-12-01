@@ -8,6 +8,7 @@ import '../authentication/application/auth_repository.dart';
 import '../couple/application/partner_invitation_providers.dart';
 import '../couple/application/supabase_workspace_providers.dart';
 import '../couple/data/couple_workspace.dart';
+import 'finance_data.dart';
 
 enum HouseholdTable {
   expenses('expenses', 'spent_on'),
@@ -57,6 +58,16 @@ final workspacePeopleProvider =
       ];
     }, retry: (_, _) => null);
 
+/// Broadcast events of the finance tables (expenses and budgets are
+/// [HouseholdTable] events) and of workspace membership and settings.
+const financeEvents = [
+  'expense_skips',
+  'expense_categories',
+  'finance_debts',
+  'finance_settlements',
+];
+const membershipEvents = ['membership', 'workspace'];
+
 final householdRealtimeProvider = Provider.autoDispose<void>((ref) {
   final key = ref.watch(
     householdScopeProvider.select(
@@ -69,34 +80,58 @@ final householdRealtimeProvider = Provider.autoDispose<void>((ref) {
     'household:${key.$2}',
     opts: const RealtimeChannelConfig(private: true),
   );
-  for (final table in HouseholdTable.values) {
+  void refreshRecords() {
+    if (!ref.mounted) return;
+    ref.invalidate(householdRowsProvider);
+    invalidateFinance(ref);
+  }
+
+  for (final event in [
+    for (final table in HouseholdTable.values) table.table,
+    ...financeEvents,
+  ]) {
+    channel.onBroadcast(event: event, callback: (_) => refreshRecords());
+  }
+  // A partner joined, left or was renamed, or the workspace changed: reload
+  // the roster and every result that depends on the member seats.
+  for (final event in membershipEvents) {
     channel.onBroadcast(
-      event: table.table,
+      event: event,
       callback: (_) {
-        if (ref.mounted) ref.invalidate(householdRowsProvider);
+        if (!ref.mounted) return;
+        ref
+          ..invalidate(supabaseWorkspaceProvider)
+          ..invalidate(connectedPartnerNameProvider)
+          ..invalidate(workspacePeopleProvider)
+          ..invalidate(outgoingInvitationsProvider);
+        refreshRecords();
       },
     );
   }
   channel.subscribe((status, _) {
     if (ref.mounted && status == RealtimeSubscribeStatus.subscribed) {
-      ref.invalidate(householdRowsProvider);
+      refreshRecords();
     }
   });
   ref.onDispose(() => unawaited(client.removeChannel(channel)));
 });
 
+/// Rejects a request when the signed-in account or its membership changed
+/// since [scope] was captured.
+void verifyHouseholdScope(SupabaseClient client, HouseholdScope scope) {
+  if (client.auth.currentUser?.id != scope.session.uid ||
+      client.auth.currentUser?.emailConfirmedAt == null ||
+      !scope.session.verified ||
+      !scope.workspace.hasMember(scope.session.uid)) {
+    throw StateError('Workspace session changed');
+  }
+}
+
 class HouseholdRepository {
   HouseholdRepository(this.client);
   final SupabaseClient client;
 
-  void _verify(HouseholdScope scope) {
-    if (client.auth.currentUser?.id != scope.session.uid ||
-        client.auth.currentUser?.emailConfirmedAt == null ||
-        !scope.session.verified ||
-        !scope.workspace.hasMember(scope.session.uid)) {
-      throw StateError('Workspace session changed');
-    }
-  }
+  void _verify(HouseholdScope scope) => verifyHouseholdScope(client, scope);
 
   Future<List<HouseholdRow>> load(
     HouseholdScope scope,
@@ -189,6 +224,15 @@ class HouseholdRepository {
     _verify(scope);
   }
 }
+
+/// [day] moved by [days] calendar days at local midnight. Unlike adding a
+/// `Duration`, this stays on midnight across daylight-saving changes.
+DateTime addCalendarDays(DateTime day, int days) =>
+    DateTime(day.year, day.month, day.day + days);
+
+/// Monday of the calendar week containing [day].
+DateTime mondayOf(DateTime day) =>
+    addCalendarDays(DateTime(day.year, day.month, day.day), 1 - day.weekday);
 
 String dayKey(DateTime date) => DateTime.utc(
   date.year,

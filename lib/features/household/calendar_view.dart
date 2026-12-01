@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../core/widgets/design_system.dart';
+import 'expense_editor.dart';
+import 'finance_data.dart';
 import 'household_actions.dart';
 import 'household_data.dart';
 
@@ -14,6 +16,7 @@ enum _Kind { finance, chore, event }
 typedef _Activity = ({
   _Kind kind,
   HouseholdRow row,
+  ExpenseOccurrence? expense,
   String title,
   String? who,
   String? trailing,
@@ -65,7 +68,7 @@ class _CalendarViewState extends ConsumerState<CalendarView>
   List<_Activity> _activities(
     DateTime day,
     List<HouseholdRow> events,
-    List<HouseholdRow> expenses,
+    List<ExpenseOccurrence> expenses,
     List<HouseholdRow> tasks,
     List<WorkspacePerson> people,
     String locale,
@@ -73,15 +76,23 @@ class _CalendarViewState extends ConsumerState<CalendarView>
     final s = context.strings;
     final key = dayKey(day);
     return [
-      for (final row in expenses.where((row) => row['spent_on'] == key))
+      // One-time expenses on their date and monthly expenses on each
+      // occurrence date, once per occurrence.
+      for (final occurrence in expenses.where(
+        (row) => dayKey(row.occurrenceOn) == key,
+      ))
         (
           kind: _Kind.finance,
-          row: row,
-          title: row['title'] as String,
-          who: personName(row['paid_by'], people, s.householdFormerMember),
+          row: const <String, dynamic>{},
+          expense: occurrence,
+          title: occurrence.title,
+          who: [
+            for (final payment in occurrence.payments)
+              personName(payment.memberId, people, s.householdFormerMember),
+          ].join(' & '),
           trailing: currencyText(
-            row['amount_minor'] as int,
-            row['currency'] as String,
+            occurrence.amountMinor,
+            occurrence.currency,
             locale,
           ),
           time: null,
@@ -90,6 +101,7 @@ class _CalendarViewState extends ConsumerState<CalendarView>
         (
           kind: _Kind.chore,
           row: row,
+          expense: null,
           title: row['title'] as String,
           who: row['assigned_to'] == null
               ? null
@@ -101,6 +113,7 @@ class _CalendarViewState extends ConsumerState<CalendarView>
         (
           kind: _Kind.event,
           row: row,
+          expense: null,
           title: row['title'] as String,
           who: (row['category'] as String?)?.isNotEmpty == true
               ? row['category'] as String
@@ -119,13 +132,17 @@ class _CalendarViewState extends ConsumerState<CalendarView>
     final s = context.strings;
     final locale = Localizations.localeOf(context).toLanguageTag();
     final eventQuery = (table: HouseholdTable.calendar, month: _month);
-    final expenseQuery = (table: HouseholdTable.expenses, month: _month);
+    // The month grid also shows days of the adjacent weeks.
+    final expenseRange = (
+      from: _month.subtract(const Duration(days: 7)),
+      to: DateTime(_month.year, _month.month + 1, 14),
+    );
     const taskQuery = (table: HouseholdTable.tasks, month: null);
     final eventState = ref.watch(householdRowsProvider(eventQuery));
     final events = eventState.asData?.value ?? const <HouseholdRow>[];
     final expenses =
-        ref.watch(householdRowsProvider(expenseQuery)).asData?.value ??
-        const <HouseholdRow>[];
+        ref.watch(financeOccurrencesProvider(expenseRange)).asData?.value ??
+        const <ExpenseOccurrence>[];
     final tasks =
         ref.watch(householdRowsProvider(taskQuery)).asData?.value ??
         const <HouseholdRow>[];
@@ -230,15 +247,19 @@ class _CalendarViewState extends ConsumerState<CalendarView>
                   count: s.calendarActivities(today.length),
                   activities: today,
                   onClose: () => _sheet(false),
-                  onOpen: (activity) => openEditor(
-                    switch (activity.kind) {
-                      _Kind.finance => HouseholdTable.expenses,
-                      _Kind.chore => HouseholdTable.tasks,
-                      _Kind.event => HouseholdTable.calendar,
-                    },
-                    row: activity.row,
-                    day: _day,
-                  ),
+                  onOpen: (activity) => activity.expense != null
+                      ? openExpenseEditor(
+                          context,
+                          ref,
+                          occurrence: activity.expense,
+                        )
+                      : openEditor(
+                          activity.kind == _Kind.chore
+                              ? HouseholdTable.tasks
+                              : HouseholdTable.calendar,
+                          row: activity.row,
+                          day: _day,
+                        ),
                   onDelete: busy
                       ? null
                       : (activity) => deleteRecord(

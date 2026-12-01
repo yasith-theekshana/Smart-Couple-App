@@ -10,6 +10,7 @@ import '../couple/application/partner_invitation_providers.dart';
 import '../home/presentation/home_screen.dart';
 import '../profile/application/supabase_profile_providers.dart';
 import '../profile/presentation/account_screens.dart';
+import 'finance_data.dart';
 import 'household_data.dart';
 
 /// Production dashboard in the original SmartCouple layout, showing the
@@ -38,6 +39,25 @@ class HouseholdHome extends ConsumerWidget {
     final now = DateTime.now();
     final month = DateTime(now.year, now.month);
     final locale = Localizations.localeOf(context).toLanguageTag();
+
+    // Monthly household spending from the payment-based finance overview,
+    // including recurring occurrences, in the workspace currency first.
+    final finance = ref.watch(financeOverviewProvider(month)).asData?.value;
+    String? financeCaption() {
+      if (finance == null || finance.occurrences.isEmpty) return null;
+      final totals = <String, int>{finance.currency: 0};
+      for (final row in finance.occurrences) {
+        totals.update(
+          row.currency,
+          (sum) => sum + row.amountMinor,
+          ifAbsent: () => row.amountMinor,
+        );
+      }
+      return totals.entries
+          .where((entry) => entry.value > 0)
+          .map((entry) => currencyText(entry.value, entry.key, locale))
+          .join(' · ');
+    }
 
     String? caption(HouseholdTable table) {
       final rows = ref
@@ -69,7 +89,7 @@ class HouseholdHome extends ConsumerWidget {
     }
 
     final captions = {
-      '/finance': ?caption(HouseholdTable.expenses),
+      '/finance': ?financeCaption(),
       '/tasks': ?caption(HouseholdTable.tasks),
       '/shopping': ?caption(HouseholdTable.shopping),
       '/calendar': ?caption(HouseholdTable.calendar),

@@ -7,15 +7,20 @@ import 'package:intl/intl.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../core/widgets/design_system.dart';
+import 'expense_editor.dart';
+import 'finance_data.dart';
+import 'finance_debts.dart';
+import 'finance_widgets.dart';
 import 'household_actions.dart';
 import 'household_data.dart';
 import 'record_editor.dart';
 
-enum _FinanceTab { dashboard, expenses, analysis }
+enum _FinanceTab { dashboard, expenses, debts, analysis }
 
 /// Production finance module in the original layout: the tab strip, the
-/// budget and allocation cards, the transaction table and the animated
-/// analysis charts, all backed by `expenses` and `household_budgets`.
+/// target budget and allocation cards, the transaction table, the debts
+/// ledger and the animated analysis charts, backed by the Supabase finance
+/// RPCs.
 class FinanceView extends ConsumerStatefulWidget {
   const FinanceView({super.key});
 
@@ -23,33 +28,34 @@ class FinanceView extends ConsumerStatefulWidget {
   ConsumerState<FinanceView> createState() => _FinanceViewState();
 }
 
-class _FinanceViewState extends ConsumerState<FinanceView>
-    with HouseholdActions {
+class _FinanceViewState extends ConsumerState<FinanceView> {
   _FinanceTab _tab = _FinanceTab.dashboard;
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   bool _byName = false;
 
-  HouseholdQuery get _expenseQuery =>
-      (table: HouseholdTable.expenses, month: _month);
-  HouseholdQuery get _budgetQuery =>
-      (table: HouseholdTable.budgets, month: _month);
+  void _setMonth(DateTime month) => setState(() => _month = monthOf(month));
 
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
-    final scope = ref.watch(householdScopeProvider);
-    final expenses = ref.watch(householdRowsProvider(_expenseQuery));
-    final budgets = ref.watch(householdRowsProvider(_budgetQuery));
+    final state = ref.watch(financeOverviewProvider(_month));
+    // Resolved without a backend session: show an empty month, not a spinner.
+    final overview = state.hasValue
+        ? (state.value ??
+              FinanceOverview(
+                currency:
+                    ref.watch(householdScopeProvider)?.workspace.currency ??
+                    'EUR',
+                month: _month,
+                target: null,
+                allocations: const {},
+                occurrences: const [],
+              ))
+        : null;
     final people =
         ref.watch(workspacePeopleProvider).asData?.value ??
         const <WorkspacePerson>[];
-    final rows = expenses.asData?.value;
     final locale = Localizations.localeOf(context).toLanguageTag();
-    final primary = scope?.workspace.currency ?? 'EUR';
-    final categories = {
-      for (final row in rows ?? const <HouseholdRow>[])
-        row['category'] as String,
-    }.toList();
 
     return Scaffold(
       body: AppPage(
@@ -60,31 +66,27 @@ class _FinanceViewState extends ConsumerState<FinanceView>
             onSelect: (tab) => setState(() => _tab = tab),
           ),
           const SizedBox(height: 24),
-          if (busy) const AppLoadingIndicator(),
           AppEntrance(
             trigger: _tab,
             offset: 20,
             child: switch (_tab) {
               _FinanceTab.dashboard => _dashboard(
-                rows,
-                expenses,
-                budgets,
+                state,
+                overview,
                 people,
-                primary,
                 locale,
               ),
               _FinanceTab.expenses => _expensesTab(
-                rows,
-                expenses,
+                state,
+                overview,
                 people,
-                categories,
                 locale,
               ),
+              _FinanceTab.debts => DebtsTab(people: people),
               _FinanceTab.analysis => _analysis(
-                rows,
-                budgets.asData?.value,
+                state,
+                overview,
                 people,
-                primary,
                 locale,
               ),
             },
@@ -94,118 +96,99 @@ class _FinanceViewState extends ConsumerState<FinanceView>
     );
   }
 
+  void _retry() => ref.invalidate(financeOverviewProvider(_month));
+
   // -- Dashboard -----------------------------------------------------------
 
+  Future<void> _editPlan({
+    required String title,
+    required FinancePlan? plan,
+    String? member,
+  }) async {
+    final scope = ref.read(householdScopeProvider);
+    final repository = ref.read(financeRepositoryProvider);
+    if (scope == null || repository == null) return;
+    final saved = await showAppSheet<bool>(
+      context: context,
+      builder: (_) => _PlanEditor(
+        title: title,
+        scope: scope,
+        repository: repository,
+        month: _month,
+        member: member,
+        plan: plan,
+      ),
+    );
+    if (saved == true && mounted) invalidateFinanceFrom(ref);
+  }
+
   Widget _dashboard(
-    List<HouseholdRow>? rows,
-    AsyncValue<List<HouseholdRow>> expenseState,
-    AsyncValue<List<HouseholdRow>> budgetState,
+    AsyncValue<FinanceOverview?> state,
+    FinanceOverview? overview,
     List<WorkspacePerson> people,
-    String primary,
     String locale,
   ) {
     final s = context.strings;
-    final budgetRows = budgetState.asData?.value;
+    final currency =
+        overview?.currency ??
+        ref.read(householdScopeProvider)?.workspace.currency ??
+        'EUR';
+    final loading = overview == null && !state.hasError;
+    final summary = overview == null
+        ? null
+        : FinanceSummary(overview, [for (final person in people) person.id]);
+    final gap = summary?.allocationGap;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _MonthSelect(
-          month: _month,
-          onChanged: (month) => setState(() => _month = month),
-        ),
+        MonthSelect(month: _month, onChanged: _setMonth),
         const SizedBox(height: 24),
-        if (budgetState.hasError)
-          HouseholdLoadFailure(
-            onRetry: () => ref.invalidate(householdRowsProvider(_budgetQuery)),
-          ),
-        AppCard(
-          padding: const EdgeInsets.all(24),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 32, bottom: 24),
-                    child: Text(
-                      '${s.householdBudget} · ${DateFormat.MMMM(locale).format(_month)}'
-                          .toUpperCase(),
-                      style: AppTypography.section(AppColors.navy),
-                    ),
-                  ),
-                  if (budgetState.isLoading && budgetRows == null)
-                    const AppLoadingIndicator()
-                  else if (budgetRows == null || budgetRows.isEmpty)
-                    _BigAmount(text: '—', currency: null)
-                  else
-                    for (final budget in budgetRows)
-                      Pressable(
-                        scale: 0.98,
-                        semanticLabel: s.householdEdit,
-                        onTap: () => openEditor(
-                          HouseholdTable.budgets,
-                          row: budget,
-                          day: _month,
-                        ),
-                        child: _BigAmount.minor(
-                          budget['amount_minor'] as int,
-                          budget['currency'] as String,
-                          locale,
-                        ),
-                      ),
-                ],
-              ),
-              Positioned(
-                top: -8,
-                right: -8,
-                child: Tooltip(
-                  message: s.householdEdit,
-                  child: Pressable(
-                    semanticLabel: s.householdBudget,
-                    onTap: budgetState.isLoading
-                        ? null
-                        : () => openEditor(
-                            HouseholdTable.budgets,
-                            row: budgetRows?.firstOrNull,
-                            day: _month,
-                          ),
-                    child: const Padding(
-                      padding: EdgeInsets.all(8),
-                      child: FaIcon(
-                        FontAwesomeIcons.solidPenToSquare,
-                        size: 12,
-                        color: AppColors.gray300,
-                      ),
-                    ),
-                  ),
+        if (state.hasError) HouseholdLoadFailure(onRetry: _retry),
+        _PlanCard(
+          title:
+              '${s.financeTargetBudget} · ${DateFormat.MMMM(locale).format(_month)}',
+          plan: overview?.target,
+          currency: currency,
+          locale: locale,
+          loading: loading,
+          onEdit: overview == null
+              ? null
+              : () => _editPlan(
+                  title: s.financeTargetBudget,
+                  plan: overview.target,
                 ),
-              ),
-            ],
-          ),
         ),
         const SizedBox(height: 32),
         AppSectionTitle(s.financeAllocation),
-        if (expenseState.hasError)
-          HouseholdLoadFailure(
-            onRetry: () => ref.invalidate(householdRowsProvider(_expenseQuery)),
-          )
-        else if (rows == null)
-          const AppLoadingIndicator()
-        else
-          for (final (index, person) in people.indexed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: _MemberCard(
-                name: person.name,
-                accent: index == 0 ? AppColors.navy : AppColors.gold,
-                totals: currencyTotals(
-                  rows.where((row) => row['paid_by'] == person.id),
-                ),
-                currency: primary,
-                locale: locale,
-              ),
+        for (final (index, person) in people.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: _PlanCard(
+              title: person.name,
+              member: true,
+              accent: index == 0 ? AppColors.navy : AppColors.gold,
+              plan: overview?.allocations[person.id],
+              currency: currency,
+              locale: locale,
+              loading: loading,
+              onEdit: overview == null
+                  ? null
+                  : () => _editPlan(
+                      title: '${s.financePlannedAllocation} · ${person.name}',
+                      plan: overview.allocations[person.id],
+                      member: person.id,
+                    ),
             ),
+          ),
+        // Subtle indication when the allocations do not add up to the target.
+        if (gap != null && gap != 0)
+          AppLabel(
+            '${s.financeAllocationSummary(currencyText(summary!.combinedAllocations!, currency, locale), currencyText(summary.target!, currency, locale))}'
+            ' · ${s.financeAllocationGap} ${currencyText(gap, currency, locale)}',
+            color: AppColors.gray400,
+            size: 9,
+            textAlign: TextAlign.center,
+          ),
       ],
     );
   }
@@ -213,22 +196,22 @@ class _FinanceViewState extends ConsumerState<FinanceView>
   // -- Expenses ------------------------------------------------------------
 
   Widget _expensesTab(
-    List<HouseholdRow>? rows,
-    AsyncValue<List<HouseholdRow>> state,
+    AsyncValue<FinanceOverview?> state,
+    FinanceOverview? overview,
     List<WorkspacePerson> people,
-    List<String> categories,
     String locale,
   ) {
     final s = context.strings;
+    final rows = overview?.occurrences;
     final sorted = [...?rows]
       ..sort(
         (a, b) => _byName
-            ? (a['title'] as String).toLowerCase().compareTo(
-                (b['title'] as String).toLowerCase(),
-              )
-            : (a['spent_on'] as String).compareTo(b['spent_on'] as String),
+            ? a.title.toLowerCase().compareTo(b.title.toLowerCase())
+            : a.occurrenceOn.compareTo(b.occurrenceOn),
       );
+    final categories = {for (final row in sorted) row.category}.toList();
     final columns = people.take(2).toList();
+    final ready = ref.watch(householdScopeProvider) != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -245,12 +228,13 @@ class _FinanceViewState extends ConsumerState<FinanceView>
               child: Pressable(
                 scale: 0.9,
                 semanticLabel: s.householdAdd,
-                onTap: busy || ref.read(householdScopeProvider) == null
+                onTap: !ready
                     ? null
-                    : () => openEditor(
-                        HouseholdTable.expenses,
+                    : () => openExpenseEditor(
+                        context,
+                        ref,
                         day: _defaultDay(),
-                        categories: categories,
+                        extraCategories: categories,
                       ),
                 child: Container(
                   width: 40,
@@ -275,15 +259,15 @@ class _FinanceViewState extends ConsumerState<FinanceView>
         Row(
           children: [
             Expanded(
-              child: _MonthSelect(
+              child: MonthSelect(
                 month: _month,
                 compact: true,
-                onChanged: (month) => setState(() => _month = month),
+                onChanged: _setMonth,
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: _GoldSelect<bool>(
+              child: GoldSelect<bool>(
                 value: _byName,
                 icon: FontAwesomeIcons.arrowUpWideShort,
                 options: [
@@ -296,10 +280,7 @@ class _FinanceViewState extends ConsumerState<FinanceView>
           ],
         ),
         const SizedBox(height: 24),
-        if (state.hasError)
-          HouseholdLoadFailure(
-            onRetry: () => ref.invalidate(householdRowsProvider(_expenseQuery)),
-          ),
+        if (state.hasError) HouseholdLoadFailure(onRetry: _retry),
         DecoratedBox(
           decoration: BoxDecoration(
             color: AppColors.paper,
@@ -355,18 +336,14 @@ class _FinanceViewState extends ConsumerState<FinanceView>
                       columns: columns,
                       people: people,
                       locale: locale,
-                      onTap: () => openEditor(
-                        HouseholdTable.expenses,
-                        row: row,
-                        day: _month,
-                        categories: categories,
+                      onTap: () => openExpenseEditor(
+                        context,
+                        ref,
+                        occurrence: row,
+                        extraCategories: categories,
                       ),
-                      onDelete: busy
-                          ? null
-                          : () => deleteRecord(
-                              HouseholdTable.expenses,
-                              row['id'] as String,
-                            ),
+                      onDelete: () =>
+                          deleteExpenseOccurrence(context, ref, row),
                     ),
               ],
             ),
@@ -386,69 +363,53 @@ class _FinanceViewState extends ConsumerState<FinanceView>
   // -- Analysis ------------------------------------------------------------
 
   Widget _analysis(
-    List<HouseholdRow>? rows,
-    List<HouseholdRow>? budgets,
+    AsyncValue<FinanceOverview?> state,
+    FinanceOverview? overview,
     List<WorkspacePerson> people,
-    String primary,
     String locale,
   ) {
     final s = context.strings;
-    if (rows == null || budgets == null) return const AppLoadingIndicator();
-    final primaryRows = rows.where((row) => row['currency'] == primary);
-    final spent = primaryRows.fold<int>(
-      0,
-      (sum, row) => sum + (row['amount_minor'] as int),
-    );
-    final budget =
-        budgets
-                .where((row) => row['currency'] == primary)
-                .firstOrNull?['amount_minor']
-            as int?;
-    String money(int minor) => currencyText(minor, primary, locale);
-    final members = [
-      for (final person in people.take(2))
-        (
-          person.name,
-          primaryRows
-              .where((row) => row['paid_by'] == person.id)
-              .fold<int>(0, (sum, row) => sum + (row['amount_minor'] as int)),
-        ),
+    if (state.hasError) return HouseholdLoadFailure(onRetry: _retry);
+    if (overview == null) return const AppLoadingIndicator();
+    final members = people.take(2).toList();
+    final summary = FinanceSummary(overview, [
+      for (final person in members) person.id,
+    ]);
+    final currency = overview.currency;
+    String money(int minor) => currencyText(minor, currency, locale);
+    final spent = summary.spent;
+    final budget = summary.target;
+    final paid = [
+      for (final person in members) (person.name, summary.paidBy(person.id)),
     ];
-    final memberTotal = members.fold<int>(0, (sum, member) => sum + member.$2);
-    final others = currencyTotals(
-      rows.where((row) => row['currency'] != primary),
+    final paidTotal = paid.fold<int>(0, (sum, member) => sum + member.$2);
+    final savings = [
+      for (final person in members)
+        (person.name, summary.remainingAllocation(person.id)),
+    ];
+    final hasAllocations = savings.any((member) => member.$2 != null);
+    final positiveSavings = savings.fold<int>(
+      0,
+      (sum, member) => sum + math.max(0, member.$2 ?? 0),
     );
-    final byCategory = <String, int>{};
-    for (final row in primaryRows) {
-      byCategory.update(
-        row['category'] as String,
-        (sum) => sum + (row['amount_minor'] as int),
-        ifAbsent: () => row['amount_minor'] as int,
-      );
-    }
-    final categories = byCategory.entries.toList()
+    final categories = summary.byCategory.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
+    final others = summary.otherCurrencies;
+    final utilization = summary.utilizationPercent;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _MonthSelect(
-          month: _month,
-          onChanged: (month) => setState(() => _month = month),
-        ),
+        MonthSelect(month: _month, onChanged: _setMonth),
         const SizedBox(height: 24),
         _ChartCard(
           title: s.financeBudgetVsSpent,
           bars: budget == null
               ? null
-              : [
-                  (s.financeBudgetLabel, 160.0, AppColors.success),
-                  (
-                    s.financeExpenses,
-                    math.max(10, spent / math.max(budget, 1) * 160),
-                    AppColors.error,
-                  ),
-                ],
+              : _scaledBars([
+                  (s.financeBudgetLabel, budget, AppColors.success),
+                  (s.financeExpenses, spent, AppColors.error),
+                ]),
           empty: budget == null
               ? Column(
                   children: [
@@ -457,10 +418,10 @@ class _FinanceViewState extends ConsumerState<FinanceView>
                       faIcon: FontAwesomeIcons.chartColumn,
                     ),
                     AppButton(
-                      s.householdBudget,
+                      s.financeTargetBudget,
                       tone: AppButtonTone.gold,
                       onPressed: () =>
-                          openEditor(HouseholdTable.budgets, day: _month),
+                          _editPlan(title: s.financeTargetBudget, plan: null),
                     ),
                     const SizedBox(height: 24),
                   ],
@@ -470,12 +431,18 @@ class _FinanceViewState extends ConsumerState<FinanceView>
               ? null
               : Row(
                   children: [
-                    _StatBox(s.financeSavings, money(budget - spent)),
+                    _StatBox(
+                      s.financeSavings,
+                      money(budget - spent),
+                      color: budget - spent < 0
+                          ? AppColors.error
+                          : AppColors.navy,
+                    ),
                     const SizedBox(width: 8),
                     _StatBox(
                       s.financeStatus,
-                      '${((budget - spent) / budget * 100).round().abs()}%',
-                      color: budget - spent > 0
+                      utilization == null ? '—' : '$utilization%',
+                      color: spent <= budget
                           ? AppColors.success
                           : AppColors.error,
                     ),
@@ -492,32 +459,82 @@ class _FinanceViewState extends ConsumerState<FinanceView>
         const SizedBox(height: 48),
         _ChartCard(
           title: s.financeMonthly,
-          bars: memberTotal == 0
+          bars: paidTotal == 0
               ? null
-              : [
-                  for (final (index, (name, total)) in members.indexed)
-                    (
-                      name,
-                      math.max(10.0, total / memberTotal * 160),
-                      index == 0 ? AppColors.gold : AppColors.navy,
-                    ),
-                ],
-          empty: memberTotal == 0
+              : _scaledBars([
+                  for (final (index, (name, total)) in paid.indexed)
+                    (name, total, index == 0 ? AppColors.gold : AppColors.navy),
+                ]),
+          empty: paidTotal == 0
               ? AppEmptyState(message: s.financeNoExpenses)
               : null,
           footer: Column(
             children: [
-              for (final (index, (name, total)) in members.indexed)
+              for (final (index, (name, total)) in paid.indexed)
                 _BreakdownRow(
                   label: name,
                   value: money(total),
-                  percent: memberTotal == 0
+                  percent: paidTotal == 0
                       ? 0
-                      : (total / memberTotal * 100).round(),
+                      : (total / paidTotal * 100).round(),
                   percentColor: index == 0
                       ? AppColors.gold
                       : AppColors.navyA(0.4),
                 ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 48),
+        _ChartCard(
+          title: s.financeSavingsMonthly,
+          bars: !hasAllocations
+              ? null
+              : _scaledBars([
+                  for (final (index, (name, value)) in savings.indexed)
+                    (
+                      name,
+                      math.max(0, value ?? 0),
+                      index == 0 ? AppColors.gold : AppColors.navy,
+                    ),
+                ]),
+          empty: !hasAllocations
+              ? AppEmptyState(
+                  message: s.financeNoAllocation,
+                  faIcon: FontAwesomeIcons.piggyBank,
+                )
+              : null,
+          footer: Column(
+            children: [
+              for (final (index, (name, value)) in savings.indexed)
+                _BreakdownRow(
+                  label: name,
+                  value: value == null ? '—' : money(value),
+                  valueColor: (value ?? 0) < 0 ? AppColors.error : null,
+                  percent: value == null || value <= 0 || positiveSavings == 0
+                      ? 0
+                      : (value / positiveSavings * 100).round(),
+                  percentColor: index == 0
+                      ? AppColors.gold
+                      : AppColors.navyA(0.4),
+                ),
+              if (summary.combinedAllocations != null) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    _StatBox(
+                      s.financeAllocationTotal,
+                      money(summary.combinedAllocations!),
+                    ),
+                    const SizedBox(width: 8),
+                    _StatBox(
+                      s.financeAllocationGap,
+                      summary.allocationGap == null
+                          ? '—'
+                          : money(summary.allocationGap!),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -562,6 +579,21 @@ class _FinanceViewState extends ConsumerState<FinanceView>
   }
 }
 
+/// Bar heights for [_ChartCard]: the largest value fills the 160 px chart
+/// and every bar keeps the reference's 10 px minimum, so values above the
+/// budget can never overflow the chart (AUD-003).
+List<(String, double, Color)> _scaledBars(List<(String, int, Color)> values) {
+  final largest = values.fold<int>(0, (top, value) => math.max(top, value.$2));
+  return [
+    for (final (label, value, color) in values)
+      (
+        label,
+        largest <= 0 ? 10.0 : math.max(10.0, value / largest * 160),
+        color,
+      ),
+  ];
+}
+
 // ---------------------------------------------------------------------------
 
 class _FinanceTabs extends StatelessWidget {
@@ -575,148 +607,90 @@ class _FinanceTabs extends StatelessWidget {
     final tabs = [
       (_FinanceTab.dashboard, s.financeDashboard),
       (_FinanceTab.expenses, s.financeExpenses),
+      (_FinanceTab.debts, s.financeDebts),
       (_FinanceTab.analysis, s.financeAnalysis),
     ];
+    // `flex justify-between overflow-x-auto`: spread across the width, and
+    // scroll horizontally when the labels do not fit.
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: AppColors.goldA(0.3), width: 2),
         ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          for (final (tab, label) in tabs)
-            Semantics(
-              selected: tab == selected,
-              button: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelect(tab),
-                child: Transform.translate(
-                  offset: const Offset(0, 2),
-                  child: AnimatedContainer(
-                    duration: AppMotion.quick,
-                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: tab == selected
-                              ? AppColors.gold
-                              : Colors.transparent,
-                          width: 2,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: IntrinsicWidth(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (final (tab, label) in tabs)
+                    Semantics(
+                      selected: tab == selected,
+                      button: true,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onSelect(tab),
+                        child: Transform.translate(
+                          offset: const Offset(0, 2),
+                          child: AnimatedContainer(
+                            duration: AppMotion.quick,
+                            padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: tab == selected
+                                      ? AppColors.gold
+                                      : Colors.transparent,
+                                  width: 2,
+                                ),
+                              ),
+                            ),
+                            child: Text(
+                              label.toUpperCase(),
+                              softWrap: false,
+                              style: AppTypography.label(
+                                tab == selected
+                                    ? AppColors.gold
+                                    : AppColors.gray300,
+                                10,
+                                0.1,
+                                tab == selected
+                                    ? FontWeight.w800
+                                    : FontWeight.w700,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                    child: Text(
-                      label.toUpperCase(),
-                      style: AppTypography.label(
-                        tab == selected ? AppColors.gold : AppColors.gray300,
-                        10,
-                        0.1,
-                        tab == selected ? FontWeight.w800 : FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
+                ],
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Native select styled like the reference (`bg-white border-2 border-gold
-/// rounded-xl px-4 py-3 text-[10px] font-bold uppercase`).
-class _GoldSelect<T> extends StatelessWidget {
-  const _GoldSelect({
-    required this.value,
-    required this.options,
-    required this.onChanged,
-    this.icon = FontAwesomeIcons.chevronDown,
-  });
-  final T value;
-  final List<(T, String)> options;
-  final ValueChanged<T> onChanged;
-  final FaIconData icon;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.only(left: 16, right: 12),
-    decoration: BoxDecoration(
-      color: AppColors.paper,
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: AppColors.gold, width: 2),
-    ),
-    child: DropdownButtonHideUnderline(
-      child: DropdownButton<T>(
-        value: value,
-        isExpanded: true,
-        borderRadius: BorderRadius.circular(16),
-        dropdownColor: AppColors.paper,
-        icon: FaIcon(icon, size: 8, color: AppColors.gold),
-        style: AppTypography.label(AppColors.navy, 10),
-        items: [
-          for (final (option, label) in options)
-            DropdownMenuItem(
-              value: option,
-              child: Text(
-                label.toUpperCase(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-        ],
-        onChanged: (value) {
-          if (value != null) onChanged(value);
-        },
-      ),
-    ),
-  );
-}
-
-/// Month selector covering the past two years and the next month.
-class _MonthSelect extends StatelessWidget {
-  const _MonthSelect({
-    required this.month,
-    required this.onChanged,
-    this.compact = false,
-  });
-  final DateTime month;
-  final ValueChanged<DateTime> onChanged;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final now = DateTime.now();
-    final months = {
-      for (var offset = 1; offset >= -24; offset--)
-        DateTime(now.year, now.month + offset),
-      month,
-    }.toList()..sort((a, b) => b.compareTo(a));
-    return _GoldSelect<DateTime>(
-      value: month,
-      options: [
-        for (final option in months)
-          (
-            option,
-            compact
-                ? DateFormat.MMMM(locale).format(option) +
-                      (option.year == now.year ? '' : ' ${option.year}')
-                : DateFormat.yMMMM(locale).format(option),
           ),
-      ],
-      onChanged: onChanged,
+        ),
+      ),
     );
   }
 }
 
 class _BigAmount extends StatelessWidget {
-  const _BigAmount({required this.text, required this.currency});
+  const _BigAmount({
+    required this.text,
+    required this.currency,
+    this.size = 30,
+  });
 
-  factory _BigAmount.minor(int minor, String currency, String locale) {
+  factory _BigAmount.minor(
+    int minor,
+    String currency,
+    String locale, {
+    double size = 30,
+  }) {
     final format = NumberFormat.currency(
       locale: locale,
       name: currency,
@@ -725,15 +699,14 @@ class _BigAmount extends StatelessWidget {
     );
     return _BigAmount(
       text: format.format(minor / 100).trim(),
-      currency: NumberFormat.simpleCurrency(
-        locale: locale,
-        name: currency,
-      ).currencySymbol,
+      currency: currencySymbol(currency, locale),
+      size: size,
     );
   }
 
   final String text;
   final String? currency;
+  final double size;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -743,7 +716,7 @@ class _BigAmount extends StatelessWidget {
       Flexible(
         child: Text(
           text,
-          style: AppTypography.heading(30)
+          style: AppTypography.heading(size)
               .copyWith(fontFeatures: const [FontFeature.liningFigures()]),
         ),
       ),
@@ -751,69 +724,247 @@ class _BigAmount extends StatelessWidget {
         const SizedBox(width: 8),
         Text(
           currency!,
-          style: AppTypography.body(18, AppColors.gold, FontWeight.w700),
+          style: AppTypography.body(
+            size * 0.6,
+            AppColors.gold,
+            FontWeight.w700,
+          ),
         ),
       ],
     ],
   );
 }
 
-class _MemberCard extends StatelessWidget {
-  const _MemberCard({
-    required this.name,
-    required this.accent,
-    required this.totals,
+/// Target budget card (`border-2 border-gold p-6 rounded-2xl` with the
+/// pencil control and the Recurring badge) or a member allocation card with
+/// the round user icon.
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({
+    required this.title,
+    required this.plan,
     required this.currency,
     required this.locale,
+    required this.loading,
+    required this.onEdit,
+    this.member = false,
+    this.accent = AppColors.navy,
   });
-  final String name;
-  final Color accent;
-  final Map<String, int> totals;
+  final String title;
+  final FinancePlan? plan;
   final String currency;
   final String locale;
+  final bool loading;
+  final VoidCallback? onEdit;
+  final bool member;
+  final Color accent;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    padding: const EdgeInsets.all(24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    final header = member
+        ? Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: FaIcon(
+                  FontAwesomeIcons.solidUser,
+                  size: 12,
+                  color: accent,
+                ),
               ),
-              alignment: Alignment.center,
-              child: FaIcon(
-                FontAwesomeIcons.solidUser,
-                size: 12,
-                color: accent,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.label(AppColors.navy, 12),
+                ),
+              ),
+            ],
+          )
+        : Text(
+            title.toUpperCase(),
+            style: AppTypography.section(AppColors.navy),
+          );
+    return AppCard(
+      padding: const EdgeInsets.all(24),
+      onTap: onEdit,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(right: 24, bottom: member ? 16 : 24),
+                child: Row(
+                  children: [
+                    Expanded(child: header),
+                    if (plan?.recurring == true) ...[
+                      const SizedBox(width: 8),
+                      const RecurringPill(),
+                    ],
+                  ],
+                ),
+              ),
+              if (loading)
+                const AppLoadingIndicator()
+              else if (plan == null)
+                _BigAmount(text: '—', currency: null, size: member ? 24 : 30)
+              else
+                _BigAmount.minor(
+                  plan!.amountMinor,
+                  currency,
+                  locale,
+                  size: member ? 24 : 30,
+                ),
+            ],
+          ),
+          Positioned(
+            top: -8,
+            right: -8,
+            child: Tooltip(
+              message: s.householdEdit,
+              child: Pressable(
+                semanticLabel: '${s.householdEdit} · $title',
+                onTap: onEdit,
+                child: const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: FaIcon(
+                    FontAwesomeIcons.solidPenToSquare,
+                    size: 12,
+                    color: AppColors.gray300,
+                  ),
+                ),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                name.toUpperCase(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTypography.label(AppColors.navy, 12),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        if (totals.isEmpty)
-          _BigAmount.minor(0, currency, locale)
-        else
-          for (final entry in totals.entries)
-            _BigAmount.minor(entry.value, entry.key, locale),
-      ],
-    ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Budget or allocation editor in the original bottom-sheet style.
+class _PlanEditor extends StatefulWidget {
+  const _PlanEditor({
+    required this.title,
+    required this.scope,
+    required this.repository,
+    required this.month,
+    required this.member,
+    required this.plan,
+  });
+  final String title;
+  final HouseholdScope scope;
+  final FinanceRepository repository;
+  final DateTime month;
+  final String? member;
+  final FinancePlan? plan;
+
+  @override
+  State<_PlanEditor> createState() => _PlanEditorState();
+}
+
+class _PlanEditorState extends State<_PlanEditor> {
+  late final _amount = TextEditingController(
+    text: widget.plan == null
+        ? ''
+        : (widget.plan!.amountMinor / 100).toStringAsFixed(2),
   );
+  late bool _recurring = widget.plan?.recurring ?? true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final s = context.strings;
+    final amount = amountInMinorUnits(_amount.text, allowZero: true);
+    if (amount == null) {
+      setState(() => _error = s.householdInvalid);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.repository.setPlan(
+        widget.scope,
+        month: widget.month,
+        member: widget.member,
+        amountMinor: amount,
+        recurring: _recurring,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) setState(() => _error = financeErrorText(s, error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    return PopScope(
+      canPop: !_busy,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSheetTitle(
+            widget.title,
+            caption: DateFormat.yMMMM(locale).format(widget.month),
+          ),
+          FinanceField(
+            label: s.householdAmount,
+            controller: _amount,
+            enabled: !_busy,
+            number: true,
+            maxLength: 12,
+            suffix: currencySymbol(widget.scope.workspace.currency, locale),
+          ),
+          AppFieldLabel(s.financeRecurrence),
+          AppChoiceChips<bool>(
+            options: [
+              (true, s.financeEveryMonth),
+              (false, s.financeThisMonthOnly),
+            ],
+            value: _recurring,
+            selectedColor: AppColors.gold,
+            onChanged: _busy
+                ? null
+                : (value) => setState(() => _recurring = value),
+          ),
+          const SizedBox(height: 28),
+          if (_busy) const AppLoadingIndicator(),
+          if (_error != null) FinanceFormError(_error!),
+          AppButton(
+            s.profileSaveChanges,
+            tone: AppButtonTone.gold,
+            onPressed: _busy ? null : _save,
+          ),
+          AppSheetCancel(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _ExpenseRow extends StatelessWidget {
@@ -825,7 +976,7 @@ class _ExpenseRow extends StatelessWidget {
     required this.onTap,
     required this.onDelete,
   });
-  final HouseholdRow row;
+  final ExpenseOccurrence row;
   final List<WorkspacePerson> columns;
   final List<WorkspacePerson> people;
   final String locale;
@@ -835,19 +986,18 @@ class _ExpenseRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
-    final amount = currencyText(
-      row['amount_minor'] as int,
-      row['currency'] as String,
-      locale,
-    );
-    final payer = row['paid_by'] as String?;
-    final known = columns.any((person) => person.id == payer);
+    String money(int minor) => currencyText(minor, row.currency, locale);
+    final known = {for (final person in columns) person.id};
+    final others = [
+      for (final payment in row.payments)
+        if (!known.contains(payment.memberId))
+          '${personName(payment.memberId, people, s.householdFormerMember)} '
+              '${money(payment.amountMinor)}',
+    ];
     final details = [
-      row['category'] as String,
-      DateFormat.MMMd(locale).format(DateTime.parse(row['spent_on'] as String)),
-      if (!known) personName(payer, people, s.householdFormerMember),
-      if (row['split_minor'] case final int share)
-        '${s.householdPartnerShare} ${currencyText(share, row['currency'] as String, locale)}',
+      row.category,
+      DateFormat.MMMd(locale).format(row.occurrenceOn),
+      ...others,
     ];
     return Material(
       color: AppColors.paper,
@@ -864,13 +1014,27 @@ class _ExpenseRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      row['title'] as String,
-                      style: AppTypography.body(
-                        12,
-                        AppColors.navy,
-                        FontWeight.w700,
-                      ).copyWith(height: 1.25),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            row.title,
+                            style: AppTypography.body(
+                              12,
+                              AppColors.navy,
+                              FontWeight.w700,
+                            ).copyWith(height: 1.25),
+                          ),
+                        ),
+                        if (row.recurring) ...[
+                          const SizedBox(width: 8),
+                          const FaIcon(
+                            FontAwesomeIcons.repeat,
+                            size: 8,
+                            color: AppColors.gold,
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -889,23 +1053,27 @@ class _ExpenseRow extends StatelessWidget {
                 SizedBox(
                   width: 72,
                   child: Text(
-                    person.id == payer ? amount : '—',
+                    row.paidBy(person.id) == 0
+                        ? '—'
+                        : money(row.paidBy(person.id)),
                     textAlign: TextAlign.right,
                     style:
                         AppTypography.body(
                           11,
-                          person.id == payer
-                              ? (index == 0 ? AppColors.gold : AppColors.navy)
-                              : AppColors.gray200,
+                          row.paidBy(person.id) == 0
+                              ? AppColors.gray200
+                              : index == 0
+                              ? AppColors.gold
+                              : AppColors.navy,
                           FontWeight.w700,
                         ).copyWith(
                           fontFeatures: const [FontFeature.liningFigures()],
                         ),
                   ),
                 ),
-              if (columns.isEmpty || !known)
+              if (columns.isEmpty)
                 Text(
-                  amount,
+                  money(row.amountMinor),
                   style: AppTypography.body(
                     11,
                     AppColors.navy,
@@ -1107,12 +1275,14 @@ class _BreakdownRow extends StatelessWidget {
     required this.percent,
     required this.percentColor,
     this.icon,
+    this.valueColor,
   });
   final String label;
   final String value;
   final int percent;
   final Color percentColor;
   final (FaIconData, Color)? icon;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -1148,7 +1318,11 @@ class _BreakdownRow extends StatelessWidget {
         ),
         Text(
           value,
-          style: AppTypography.body(10, AppColors.navy, FontWeight.w700),
+          style: AppTypography.body(
+            10,
+            valueColor ?? AppColors.navy,
+            FontWeight.w700,
+          ),
         ),
         const SizedBox(width: 16),
         Text(

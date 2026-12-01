@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/widgets/design_system.dart';
 import '../../l10n/app_localizations.dart';
+import 'finance_widgets.dart';
 import 'household_data.dart';
 
 /// Preset expense categories of the original finance module, with their
@@ -531,7 +532,7 @@ class _HouseholdRecordEditorState extends State<HouseholdRecordEditor> {
             runSpacing: 12,
             children: [
               for (final (name, icon, color) in tiles)
-                _CategoryTile(
+                CategoryTile(
                   width: width,
                   label: name,
                   icon: icon,
@@ -542,7 +543,7 @@ class _HouseholdRecordEditorState extends State<HouseholdRecordEditor> {
                       : () =>
                             setState(() => _controller('category').text = name),
                 ),
-              _CategoryTile(
+              CategoryTile(
                 width: width,
                 label: s.financeAddShort,
                 icon: FontAwesomeIcons.plus,
@@ -823,91 +824,4 @@ class _HouseholdRecordEditorState extends State<HouseholdRecordEditor> {
       ),
     );
   }
-}
-
-/// Category tile from the original transaction sheet (`grid-cols-4`):
-/// selected `bg-gold shadow-lg scale-105`, otherwise `bg-bgGray`.
-class _CategoryTile extends StatelessWidget {
-  const _CategoryTile({
-    required this.width,
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-    this.dashed = false,
-  });
-  final double width;
-  final String label;
-  final FaIconData icon;
-  final Color color;
-  final bool selected;
-  final bool dashed;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    selected: selected,
-    child: Pressable(
-      onTap: onTap,
-      semanticLabel: label,
-      child: AnimatedScale(
-        scale: selected ? 1.05 : 1,
-        duration: AppMotion.quick,
-        child: AnimatedContainer(
-          duration: AppMotion.quick,
-          width: width,
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.gold : AppColors.background,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: dashed ? AppColors.gold : Colors.transparent,
-              width: 2,
-            ),
-            boxShadow: selected ? AppShadows.lg : null,
-          ),
-          child: Column(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: selected || dashed ? Colors.white : color,
-                  borderRadius: BorderRadius.circular(8),
-                  boxShadow: AppShadows.sm,
-                ),
-                alignment: Alignment.center,
-                child: FaIcon(
-                  icon,
-                  size: 12,
-                  color: selected
-                      ? AppColors.gold
-                      : dashed
-                      ? AppColors.gold
-                      : Colors.white,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                label.toUpperCase(),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: AppTypography.label(
-                  selected
-                      ? Colors.white
-                      : dashed
-                      ? AppColors.gold
-                      : AppColors.navyA(0.6),
-                  8,
-                  -0.05,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 }

@@ -439,5 +439,169 @@
   "calendarChore": "Chore",
   "calendarSpecial": "Special",
   "calendarNewEvent": "New Event",
-  "calendarEditEvent": "Edit Event"
+  "calendarEditEvent": "Edit Event",
+  "financeDebts": "Debts",
+  "financeTargetBudget": "Target budget",
+  "financeRecurring": "Recurring",
+  "financeEveryMonth": "Every month",
+  "financeThisMonthOnly": "This month only",
+  "financeOneTime": "One-time",
+  "financeRecurrence": "Recurrence",
+  "financePlannedAllocation": "Planned allocation",
+  "financeAllocationTotal": "Combined allocations",
+  "financeAllocationGap": "Difference",
+  "financeAllocationSummary": "Allocations {allocated} · Target {target}",
+  "@financeAllocationSummary": {
+    "placeholders": {
+      "allocated": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "financeBoth": "Both",
+  "financeAmountOf": "{name} amount",
+  "@financeAmountOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "financePercentOf": "{name} %",
+  "@financePercentOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "financeShareOf": "{name} share",
+  "@financeShareOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "financeResponsibility": "Who is responsible",
+  "financeSplitNone": "No debt",
+  "financeSplitEqual": "Equal",
+  "financeSplitPercent": "Percentage",
+  "financeSplitAmount": "Amounts",
+  "financeSplitFull": "One partner",
+  "financeOwesWord": "owes",
+  "financeOwesAmount": "{debtor} owes {creditor} {amount}",
+  "@financeOwesAmount": {
+    "placeholders": {
+      "debtor": {
+        "type": "String"
+      },
+      "creditor": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "financePays": "{payer} pays {payee} {amount}",
+  "@financePays": {
+    "placeholders": {
+      "payer": {
+        "type": "String"
+      },
+      "payee": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "financeNoReimbursement": "No reimbursement needed",
+  "financeApplyTo": "Apply to",
+  "financeThisOccurrence": "This month",
+  "financeFollowing": "This and following",
+  "financeWholeSeries": "Whole series",
+  "financeDeleteRecurring": "This expense repeats every month. What should be deleted?",
+  "financeDebtsIntro": "Our goal is to support you in your financial management. However, never forget that your relationship with your partner has much more value than money. Therefore, be flexible when managing debts with your partner.",
+  "financeDontShowAgain": "Don't show this message again",
+  "financeNewBalance": "New Balance +",
+  "financeSettle": "Settle",
+  "financeNoDebts": "No balances yet",
+  "financeNeedPartner": "Invite your partner to share balances.",
+  "financeOwes": "{name} owes",
+  "@financeOwes": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "financeNet": "Net",
+  "financeSettled": "Settled",
+  "financeOutstanding": "Remaining",
+  "financeRecordPayment": "Record payment",
+  "financePaymentHistory": "Payment history",
+  "financeReverse": "Reverse",
+  "financeReversed": "Reversed",
+  "financeReversal": "Reversal",
+  "financeReopenConfirm": "Reopen this month? Recorded payments stay in the history and are cancelled with reversal entries.",
+  "financeReverseConfirm": "Reverse this payment? It stays in the history with a reversal entry.",
+  "financeSettleConfirm": "{payer} pays {payee} {amount}. Record this payment?",
+  "@financeSettleConfirm": {
+    "placeholders": {
+      "payer": {
+        "type": "String"
+      },
+      "payee": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "financeManual": "Manual",
+  "financeAutomatic": "From expenses",
+  "financeOverpayment": "The payment exceeds the remaining balance.",
+  "financeDuplicate": "This already exists.",
+  "financeDenied": "You no longer have access to this workspace.",
+  "financeNetwork": "No connection. Your entry is kept; try again.",
+  "financePaymentDate": "Payment date",
+  "financeBalanceInvalid": "Enter at least one positive amount.",
+  "financeSplitInvalid": "The split must equal the total ({total}).",
+  "@financeSplitInvalid": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "financePercentInvalid": "Percentages must total 100 %.",
+  "financeSavingsMonthly": "Monthly Savings",
+  "financeNoAllocation": "Set allocations on the dashboard to compare savings.",
+  "financeEditBalance": "Edit balance",
+  "financeDeleteBalance": "Delete this balance? Recorded payments stay in the history.",
+  "financeTotal": "Total",
+  "financeCategoryExists": "This category already exists.",
+  "financeCredit": "Payments exceed the debt: {payee} returns {amount} to {payer}.",
+  "@financeCredit": {
+    "placeholders": {
+      "payer": {
+        "type": "String"
+      },
+      "payee": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "financeUtilization": "Used",
+  "financeRemaining": "Remaining"
 }

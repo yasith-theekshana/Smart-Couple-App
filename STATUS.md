@@ -321,3 +321,47 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 - **Not verified.** PostgREST, Auth and Realtime WebSocket behaviour. The SQL stubs do not prove the Data API or socket delivery.
 - **Deployment.** None. Production remains at `20261129000700`. Deploying these migrations with `db push` would also push the undeployed `0800` and `0900` unless the owner decides otherwise.
 - **Next step.** Flutter data layer and Finance UI on the existing design system.
+
+### 2026-12-01 18:46 SLST — Finance implementation, Phases C–L: Flutter Finance, integrations and audit fixes (local)
+
+- **Timestamp correction.** The previous entry's heading says 19:05. It was actually written at 18:24 SLST. The heading is left unchanged because history is append-only.
+- **Objective.** Connect the approved Finance scope to the original UI:
+  - the Dashboard plans;
+  - shared, recurring and split expenses;
+  - the Debts tab, ledger and settlements;
+  - real Analysis;
+  - Home, Calendar and Realtime integration;
+  - the AUD-002, -003, -004 and -005 fixes.
+- **Branch.** `ui/original-restoration`, parent `3393372`.
+- **Files created.**
+  - Data and logic: `lib/features/household/finance_models.dart` (pure models and calculations mirroring the database rounding) and `finance_data.dart` (repository, providers, error mapping).
+  - UI: `finance_widgets.dart` (shared form widgets reproducing the existing editor styles), `expense_editor.dart` and `finance_debts.dart`.
+  - Tests: `test/finance_models_test.dart`, `test/finance_view_test.dart` and `test/household_regressions_test.dart`.
+- **Files modified.**
+  - `lib/features/household/`: `finance_view.dart`, `record_editor.dart`, `household_data.dart`, `household_actions.dart`, `household_home.dart`, `calendar_view.dart`, `shopping_view.dart`, `tasks_view.dart`.
+  - Localization: `lib/l10n/app_en.arb` and `app_fr.arb`, with 67 new keys in each language.
+- **Implemented locally.**
+  - **Tabs.** Finance has four tabs in the approved order: Dashboard, Expenses, Debts, Analysis. The tab strip keeps its styling and scrolls horizontally only when labels do not fit, like the reference's `overflow-x-auto`.
+  - **Dashboard.** The original three cards are restored: target budget plus one allocation per real member, in seat order. Each card has the pencil control and a Recurring badge. Values are edited in a bottom sheet with "Every month" or "This month only". When allocations differ from the target, a subtle gray line shows the difference. Single-member workspaces show one card.
+  - **Expenses.** The list shows one row per occurrence, with each member's payment column and a repeat icon for recurring rows, and keeps the month and date/A–Z filters.
+  - **Transaction sheet.** The two-step sheet keeps the original category grid. Custom categories are saved to Supabase and checked for duplicates. Step 2 adds date, payer chips (A, B or both) with one amount field per selected payer, the original recurrence toggle and the responsibility split (none, equal, percentage, amounts or one partner) with a live debt preview. Recurring edits apply to this month, this and following, or the whole series. A failed save keeps the entered values, and a retry reuses the same expense identifier.
+  - **Delete.** Deleting a recurring expense offers this month, this and following, or the whole series.
+  - **Debts tab.** It has the introduction card with Continue (this visit) and "Don't show this message again" (saved to the profile), the horizontally scrollable monthly ledger with real names, both directional amounts and the net, and the settlement checkmark. The checkmark records a full settlement, or reopens a settled month through explicit reversals. The inline New Balance form has month, two amounts, Add and Cancel. Each month opens a detail sheet showing:
+    - manual versus expense-based debts, with source expenses listed;
+    - the net payment and any credit after corrections;
+    - payment history with reversals;
+    - manual-entry edit and delete;
+    - a partial-payment form with a date.
+  - **Analysis.** Budget versus spending uses the applicable plan and payment totals. Bars scale to the larger value, which fixes AUD-003. Status shows the utilization percentage. The reference's third chart, monthly savings per member (allocation minus payments), is restored, with combined allocations and the difference. Category totals remain, and historical other-currency totals are listed separately.
+  - **Home.** The Finance caption shows the month's payment total, including recurring occurrences.
+  - **Calendar.** One-time and recurring expense occurrences appear on their dates across the visible grid, and tapping one opens the expense editor.
+  - **Realtime (AUD-005).** The existing private channel now also listens for the new finance events and for `membership` and `workspace` events. Membership events reload the workspace, partner name, people and invitations.
+  - **AUD-002.** Tasks week navigation uses calendar-date arithmetic (`addCalendarDays`, `mondayOf`).
+  - **AUD-004.** `mutate` returns success, and Shopping quick add clears only after a confirmed save.
+- **Verification.**
+  - `dart format`: no changes needed. `flutter analyze --no-pub`: no issues. `git diff --check`: clean.
+  - `flutter test --no-pub`: 57 of 57 passed. That is the original 31 plus 26 new: 19 model and calculation tests, 6 Finance widget tests (tab order, dashboard plans and difference, shared expense columns, Analysis at 2.5× the budget without overflow, the Debts introduction, ledger and New Balance form, and a single-member workspace), and 1 Shopping failure regression.
+  - The AUD-002 test asserts Monday-to-Sunday midnight weeks over 110 weeks and the 2026 Paris daylight-saving dates. The machine's time zone (Sri Lanka) has no daylight-saving changes, so the drift itself is not reproducible here; the fix removes the elapsed-time arithmetic that caused it.
+- **Not yet verified.** Android build and launch with these changes, the REST and Realtime WebSocket path, and live two-partner synchronization.
+- **Deployment.** None.
+- **Next step.** Android debug build and emulator check, then attempt a native disposable Supabase stack for the REST, Realtime and Android end-to-end checks.

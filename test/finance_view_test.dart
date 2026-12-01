@@ -1,0 +1,244 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_couple/app/theme/app_theme.dart';
+import 'package:smart_couple/features/couple/data/couple_workspace.dart';
+import 'package:smart_couple/features/household/finance_data.dart';
+import 'package:smart_couple/features/household/finance_view.dart';
+import 'package:smart_couple/features/household/household_data.dart';
+import 'package:smart_couple/l10n/app_localizations.dart';
+
+const _a = 'aaaaaaaa-0000-4000-8000-000000000001';
+const _b = 'bbbbbbbb-0000-4000-8000-000000000002';
+
+final HouseholdScope _scope = (
+  session: (
+    uid: _a,
+    email: 'alex@example.test',
+    name: 'Alex',
+    verified: true,
+    accountCreatedAt: null,
+  ),
+  workspace: CoupleWorkspace(
+    id: 'workspace',
+    name: 'Home',
+    createdBy: _a,
+    memberIds: const [_a, _b],
+    currency: 'EUR',
+  ),
+);
+
+FinancePlan _plan(int amount, {String? member}) => FinancePlan(
+  amountMinor: amount,
+  recurring: true,
+  month: DateTime(2026, 1),
+  memberId: member,
+);
+
+ExpenseOccurrence _dinner(DateTime month) => ExpenseOccurrence(
+  id: 'dinner',
+  occurrenceOn: DateTime(month.year, month.month, 10),
+  title: 'Dinner out',
+  category: 'Leisure',
+  currency: 'EUR',
+  amountMinor: 10000,
+  spentOn: DateTime(month.year, month.month, 10),
+  recurring: false,
+  responsibility: Responsibility.equal,
+  payments: const [
+    (memberId: _a, amountMinor: 6000),
+    (memberId: _b, amountMinor: 4000),
+  ],
+  shares: const [
+    (memberId: _a, shareMinor: 5000, shareBp: null),
+    (memberId: _b, shareMinor: 5000, shareBp: null),
+  ],
+);
+
+ExpenseOccurrence _rent(DateTime month, int amount) => ExpenseOccurrence(
+  id: 'rent',
+  occurrenceOn: DateTime(month.year, month.month, 1),
+  title: 'Rent',
+  category: 'Rent',
+  currency: 'EUR',
+  amountMinor: amount,
+  spentOn: DateTime(2026, 1, 1),
+  recurring: true,
+  responsibility: Responsibility.none,
+  payments: [(memberId: _a, amountMinor: amount)],
+  shares: const [],
+);
+
+Future<void> _pump(
+  WidgetTester tester, {
+  int target = 580000,
+  int? spend,
+  bool introHidden = false,
+  List<WorkspacePerson> people = const [
+    (id: _a, name: 'Alex'),
+    (id: _b, name: 'Sam'),
+  ],
+}) async {
+  tester.view.physicalSize = const Size(1080, 2400);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        householdScopeProvider.overrideWithValue(_scope),
+        workspacePeopleProvider.overrideWith((ref) async => people),
+        financeOverviewProvider.overrideWith(
+          (ref, month) async => FinanceOverview(
+            currency: 'EUR',
+            month: month,
+            target: _plan(target),
+            allocations: {
+              for (final person in people)
+                person.id: _plan(
+                  person.id == _a ? 300000 : 300000,
+                  member: person.id,
+                ),
+            },
+            occurrences: [
+              _dinner(month),
+              if (spend != null) _rent(month, spend),
+            ],
+          ),
+        ),
+        financeLedgerProvider.overrideWith(
+          (ref) async => DebtLedger(
+            currency: 'EUR',
+            first: _a,
+            second: _b,
+            months: [
+              DebtMonth(
+                month: DateTime(2026, 3),
+                manualFirst: 6000,
+                manualSecond: 2000,
+              ),
+            ],
+            debts: const [],
+            settlements: const [],
+          ),
+        ),
+        debtsIntroHiddenProvider.overrideWith((ref) async => introHidden),
+        expenseCategoriesProvider.overrideWith((ref) async => const []),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: const FinanceView(),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+String _eur(int minor) => currencyText(minor, 'EUR', 'en');
+
+Future<void> _openTab(
+  WidgetTester tester,
+  String label, {
+  bool settle = true,
+}) async {
+  await tester.ensureVisible(find.text(label).first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label).first);
+  // The Debts introduction pulses continuously, like `animate-pulse`.
+  settle ? await tester.pumpAndSettle() : await _frames(tester);
+}
+
+Future<void> _frames(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 250));
+  }
+}
+
+void main() {
+  testWidgets(
+    'Finance shows four tabs with Debts between Expenses and Analysis',
+    (tester) async {
+      await _pump(tester);
+      final labels = [
+        for (final label in ['DASHBOARD', 'EXPENSES', 'DEBTS', 'ANALYSIS'])
+          tester.getTopLeft(find.text(label).first).dx,
+      ];
+      expect(labels, orderedEquals([...labels]..sort()));
+    },
+  );
+
+  testWidgets('Dashboard shows the target, member allocations and difference', (
+    tester,
+  ) async {
+    await _pump(tester);
+    expect(find.text('5,800'), findsOneWidget);
+    expect(find.text('ALEX'), findsOneWidget);
+    expect(find.text('SAM'), findsOneWidget);
+    expect(find.text('3,000'), findsNWidgets(2));
+    expect(find.text('RECURRING'), findsNWidgets(3));
+    // 3,000 + 3,000 against a 5,800 target: a subtle -200 difference.
+    expect(find.textContaining('DIFFERENCE'), findsOneWidget);
+    expect(find.textContaining(_eur(-20000)), findsOneWidget);
+  });
+
+  testWidgets('Expenses lists one shared transaction with both payments', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await _openTab(tester, 'EXPENSES');
+    expect(find.text('Dinner out'), findsOneWidget);
+    expect(find.text(_eur(6000)), findsOneWidget);
+    expect(find.text(_eur(4000)), findsOneWidget);
+  });
+
+  testWidgets('Analysis renders overspending without overflow (AUD-003)', (
+    tester,
+  ) async {
+    // Spending of 2.5 times the budget used to overflow the chart by 83 px.
+    await _pump(tester, target: 100000, spend: 240000);
+    await _openTab(tester, 'ANALYSIS');
+    expect(tester.takeException(), isNull);
+    expect(find.text('250%'), findsOneWidget);
+    expect(find.text('MONTHLY SAVINGS'), findsOneWidget);
+  });
+
+  testWidgets('Debts shows the introduction, then the ledger and New Balance', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await _openTab(tester, 'DEBTS', settle: false);
+    expect(find.textContaining('NEVER FORGET'), findsOneWidget);
+    expect(find.text("DON'T SHOW THIS MESSAGE AGAIN"), findsOneWidget);
+    await tester.tap(find.text('CONTINUE'));
+    await _frames(tester);
+    expect(find.text(_eur(6000)), findsOneWidget);
+    expect(find.text(_eur(2000)), findsOneWidget);
+    expect(find.textContaining('NET'), findsOneWidget);
+    expect(find.text('NEW BALANCE +'), findsOneWidget);
+    await tester.tap(find.text('NEW BALANCE +'));
+    await tester.pumpAndSettle();
+    expect(find.text('ALEX OWES'), findsOneWidget);
+    expect(find.text('SAM OWES'), findsOneWidget);
+  });
+
+  testWidgets('Single-member workspaces do not invent a partner', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      introHidden: true,
+      people: const [(id: _a, name: 'Alex')],
+    );
+    expect(find.text('SAM'), findsNothing);
+    await _openTab(tester, 'DEBTS');
+    expect(find.text('INVITE YOUR PARTNER TO SHARE BALANCES.'), findsOneWidget);
+  });
+}

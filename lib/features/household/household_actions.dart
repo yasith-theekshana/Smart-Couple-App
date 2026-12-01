@@ -65,22 +65,26 @@ mixin HouseholdActions<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         false;
   }
 
-  Future<void> mutate(
+  /// Runs one repository write at a time. Returns true only when the write
+  /// was confirmed, so callers can keep user input after a failure.
+  Future<bool> mutate(
     Future<void> Function(HouseholdRepository, HouseholdScope) action,
   ) async {
     final scope = ref.read(householdScopeProvider);
     final client = ref.read(householdClientProvider);
-    if (busy || scope == null || client == null) return;
+    if (busy || scope == null || client == null) return false;
     setState(() => busy = true);
     try {
       await action(HouseholdRepository(client), scope);
       if (mounted) ref.invalidate(householdRowsProvider);
+      return true;
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(context.strings.householdSaveError)),
         );
       }
+      return false;
     } finally {
       if (mounted) setState(() => busy = false);
     }

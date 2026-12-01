@@ -23,17 +23,12 @@ class TasksView extends ConsumerStatefulWidget {
 class _TasksViewState extends ConsumerState<TasksView> with HouseholdActions {
   static const _query = (table: HouseholdTable.tasks, month: null);
   _TaskView _view = _TaskView.week;
-  late DateTime _weekStart = _monday(DateTime.now());
+  late DateTime _weekStart = mondayOf(DateTime.now());
   String? _person;
-
-  static DateTime _monday(DateTime day) {
-    final date = DateUtils.dateOnly(day);
-    return date.subtract(Duration(days: date.weekday - 1));
-  }
 
   List<HouseholdRow> _visible(List<HouseholdRow> rows) {
     final start = dayKey(_weekStart);
-    final end = dayKey(_weekStart.add(const Duration(days: 6)));
+    final end = dayKey(addCalendarDays(_weekStart, 6));
     return rows.where((row) {
       if (_person != null && row['assigned_to'] != _person) return false;
       final done = row['completed'] == true;
@@ -58,7 +53,7 @@ class _TasksViewState extends ConsumerState<TasksView> with HouseholdActions {
     final visible = rows == null ? null : _visible(rows);
     final locale = Localizations.localeOf(context).toLanguageTag();
     final ready = ref.watch(householdScopeProvider) != null && !busy;
-    final weekEnd = _weekStart.add(const Duration(days: 6));
+    final weekEnd = addCalendarDays(_weekStart, 6);
     final rangeFormat = DateFormat('dd MMMM', locale);
 
     return Scaffold(
@@ -85,12 +80,10 @@ class _TasksViewState extends ConsumerState<TasksView> with HouseholdActions {
                 rangeFormat.format(_weekStart),
                 rangeFormat.format(weekEnd),
               ),
-              onPrevious: () => setState(
-                () => _weekStart = _weekStart.subtract(const Duration(days: 7)),
-              ),
-              onNext: () => setState(
-                () => _weekStart = _weekStart.add(const Duration(days: 7)),
-              ),
+              onPrevious: () =>
+                  setState(() => _weekStart = addCalendarDays(_weekStart, -7)),
+              onNext: () =>
+                  setState(() => _weekStart = addCalendarDays(_weekStart, 7)),
             ),
             const SizedBox(height: 24),
             if (people.isNotEmpty) ...[

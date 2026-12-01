@@ -53,7 +53,7 @@ class _ShoppingViewState extends ConsumerState<ShoppingView>
       return;
     }
     FocusScope.of(context).unfocus();
-    await mutate(
+    final saved = await mutate(
       (repository, scope) => repository.save(scope, HouseholdTable.shopping, {
         'title': title,
         'quantity': quantity,
@@ -62,7 +62,8 @@ class _ShoppingViewState extends ConsumerState<ShoppingView>
         'notes': '',
       }),
     );
-    if (mounted) {
+    // Keep what was typed when the save fails, so it can be retried (AUD-004).
+    if (saved && mounted) {
       _name.clear();
       _quantity.text = '1';
       _category.clear();
