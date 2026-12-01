@@ -45,10 +45,7 @@ class _FinanceViewState extends ConsumerState<FinanceView>
         const <WorkspacePerson>[];
     final rows = expenses.asData?.value;
     final locale = Localizations.localeOf(context).toLanguageTag();
-    final primary =
-        budgets.asData?.value.firstOrNull?['currency'] as String? ??
-        scope?.workspace.currency ??
-        'EUR';
+    final primary = scope?.workspace.currency ?? 'EUR';
     final categories = {
       for (final row in rows ?? const <HouseholdRow>[])
         row['category'] as String,

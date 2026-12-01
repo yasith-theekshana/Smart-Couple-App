@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/widgets/design_system.dart';
 import '../../l10n/app_localizations.dart';
-import '../couple/data/couple_workspace.dart';
 import 'household_data.dart';
 
 /// Preset expense categories of the original finance module, with their
@@ -93,7 +92,7 @@ class HouseholdRecordEditor extends StatefulWidget {
 class _HouseholdRecordEditorState extends State<HouseholdRecordEditor> {
   final _form = GlobalKey<FormState>();
   final _controllers = <String, TextEditingController>{};
-  late String _currency;
+  late final String _currency;
   late String _person;
   late String _priorityValue;
   late String _split;
@@ -658,13 +657,6 @@ class _HouseholdRecordEditorState extends State<HouseholdRecordEditor> {
                     locale: locale,
                     name: _currency,
                   ).currencySymbol,
-                ),
-                _choices<String>(
-                  s.privateCurrency,
-                  _currency,
-                  [for (final c in workspaceCurrencies) (c, c)],
-                  (value) => _currency = value,
-                  color: AppColors.gold,
                 ),
               ],
               if (expense) ...[

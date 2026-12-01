@@ -256,6 +256,11 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                   ],
                   const SizedBox(height: 16),
                   AppButton(title, onPressed: _busy ? null : _submit),
+                  if (widget.mode == AuthMode.register)
+                    TextButton(
+                      onPressed: _busy ? null : () => context.push('/language'),
+                      child: Text(s.language),
+                    ),
                   if (_busy) const AppLoadingIndicator(),
                   if (_error != null)
                     _AuthMessage(_authError(s, _error!), isError: true),

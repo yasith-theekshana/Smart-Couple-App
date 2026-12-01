@@ -1,5 +1,7 @@
 # SmartCouple — UI to backend mapping
 
+The registration language link opens the shared locale picker. Registration sends the selected locale through the authentication controller to Supabase Auth metadata as `preferred_language`, which the existing verified profile initialization reads. Expense and budget forms now source currency from the workspace for new rows and from the stored record when editing. The existing workspace-name settings call continues to send the workspace's stored currency.
+
 Audit of commit `e91d82c` (branch `ui/original-restoration`), 1 December 2026. Every functional control in the production (Supabase) build is traced from UI → controller/mixin → Riverpod provider → repository → table or RPC. Demo-only screens reachable only in non-Supabase builds (`HomeScreen`, `FinanceScreen`, `ShoppingScreen`, `TasksScreen`, `CalendarScreen`, `WorkspaceScreen`, `SettingsScreen`, `NotificationsScreen`, `ArticleLibrary`) are listed in §12. No UI was changed.
 
 ## Legend

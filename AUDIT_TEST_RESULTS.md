@@ -1,5 +1,16 @@
 # SmartCouple audit — test results
 
+## 1 December 2026 finance development verification
+
+| Check | Result |
+| --- | --- |
+| `flutter analyze --no-pub` and `flutter test --no-pub` | Clean analyzer and 31/31 passing at baseline and after the currency and registration changes. The existing off-screen tap warning remains. |
+| Registration language regression | The Supabase app widget test opens the language picker from registration, selects English, and verifies the form locale after returning. |
+| `flutter build apk --debug --no-pub --dart-define-from-file=supabase.local.json` | Passed. |
+| Android `adb install -r` and `adb shell am start -W` | Passed on Pixel 7 emulator `emulator-5554`. The updated app was confirmed as the foreground activity and loaded the existing workspace. |
+| Production catalog and currency inventory | Pending authorized read-only SQL access. No production writes performed. |
+| Disposable SQL, REST, Realtime and concurrency suites | Pending a configured disposable stack. Neither Ubuntu installation reported the checked tools on PATH. |
+
 Audit date: 1 December 2026. Audit-only: no application, backend, migration, dependency or configuration file was changed. Nothing was written to production.
 
 ## 1. Tested revision and environment

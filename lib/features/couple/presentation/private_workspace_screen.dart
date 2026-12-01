@@ -322,20 +322,21 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
               },
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _currency,
-              decoration: InputDecoration(labelText: s.privateCurrency),
-              items: [
-                for (final currency in workspaceCurrencies)
-                  DropdownMenuItem(value: currency, child: Text(currency)),
-              ],
-              validator: (value) => workspaceCurrencies.contains(value)
-                  ? null
-                  : s.privateCurrencyInvalid,
-              onChanged: busy
-                  ? null
-                  : (value) => setState(() => _currency = value!),
-            ),
+            if (widget.workspace == null || !widget.usesSupabase)
+              DropdownButtonFormField<String>(
+                initialValue: _currency,
+                decoration: InputDecoration(labelText: s.privateCurrency),
+                items: [
+                  for (final currency in workspaceCurrencies)
+                    DropdownMenuItem(value: currency, child: Text(currency)),
+                ],
+                validator: (value) => workspaceCurrencies.contains(value)
+                    ? null
+                    : s.privateCurrencyInvalid,
+                onChanged: busy
+                    ? null
+                    : (value) => setState(() => _currency = value!),
+              ),
             const SizedBox(height: 12),
             AppButton(
               widget.workspace == null

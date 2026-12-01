@@ -1,5 +1,7 @@
 # SmartCouple — feature gap report
 
+The approved Finance scope now includes stable partner allocations, shared payments, custom category persistence, year-aware monthly recurrence, expense responsibility rules, debts and settlements, and their Home, Calendar and Analysis integrations. The remaining prototype ideas in this report have separate scope. See the [approved requirements](PROJECT_REQUIREMENTS.md).
+
 Audit of commit `e91d82c`, 1 December 2026. Compares three things:
 
 - the original reference website (https://smart-couple-mobile-app-website.vercel.app/), using its production JavaScript bundle `assets/index-cuRjelaZ.js` because the HTML is only a shell;

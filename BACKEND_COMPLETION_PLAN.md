@@ -1,5 +1,7 @@
 # SmartCouple — backend completion plan
 
+The approved Finance work starts from checkpoint `checkpoint/pre-finance-completion` at `ddb1b38`. Currency selectors and the Finance reporting default have been updated locally, and registration has a language entry. Next dependencies are the read-only production currency inventory and disposable verification, then the Finance data foundation, budget and allocation UI, shared expenses and recurrence, responsibility and debt ledger, settlements, reporting, Realtime and Android verification. Production migration approval remains a separate gate. See the [migration plan](DATABASE_MIGRATION_PLAN.md).
+
 Plan only. Nothing in this document has been executed. It is derived from the 1 December 2026 audit (`FULL_PROJECT_AUDIT.md`). Every step must preserve the approved original UI: changes are confined to data, state, validation and wiring inside existing components.
 
 ## Ground rules for every phase

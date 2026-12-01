@@ -303,6 +303,20 @@ void main() {
       'fr',
     );
 
+    router.go('/register');
+    await tester.pumpAndSettle();
+    final registration = find.byType(AuthFormScreen);
+    await tester.tap(find.widgetWithText(TextButton, 'Langue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ENGLISH (EN)'));
+    await tester.pumpAndSettle();
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(
+      Localizations.localeOf(tester.element(registration)).languageCode,
+      'en',
+    );
+
     await setup.auth.setInitialSession(
       jsonEncode({
         ..._session(),

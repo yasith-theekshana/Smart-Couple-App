@@ -1,5 +1,17 @@
 # SmartCouple — full project audit
 
+## Finance completion audit refresh at `ddb1b38`
+
+- **P1** The existing expense and budget write grants allow currencies independent of the workspace. The owner settings RPC accepts currency changes. Currency controls are removed in the development UI. Database enforcement and the production currency inventory remain pending.
+- **P2** The production expense row has one payer and an optional split amount. It cannot represent an atomic shared payment, explicit responsibility modes, or recurring series exceptions. The category is free text and has no workspace catalog.
+- **P2** The budget row has one target per workspace, month and currency. Effective periods and stable member allocations are absent.
+- **P2** Finance currently has three tabs. Manual debts, calculated debt entries, partial and full settlements, reversal history, and the introductory-message preference require new persistence and UI.
+- **P2** Calendar reads expense rows by date. Month projection for recurring expenses and corresponding Finance and Home totals are pending.
+- **P3** Finance Analysis now selects the workspace currency. Reporting retains separate expense totals for historical currencies. Allocation and debt analysis remain pending.
+- **P3** Registration already passes the current locale to Supabase. A direct language entry is now available on the registration form. Fresh-install restoration and complete localization coverage remain unverified.
+
+The existing module findings below remain the detailed audit baseline. The [approved requirements](PROJECT_REQUIREMENTS.md) and [migration plan](DATABASE_MIGRATION_PLAN.md) govern the Finance follow-up.
+
 Audit date: 1 December 2026 · Commit `e91d82c` on `ui/original-restoration` · Audit only: no source, UI, backend, migration, dependency, flag or production data was changed.
 
 Companion documents:
