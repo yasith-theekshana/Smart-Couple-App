@@ -522,3 +522,16 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 - **Emulator state.** The production-config debug build of `9abec33` is installed on `emulator-5554`.
 - **STATUS integrity.** The text before this session's first entry is byte-identical to the copy taken at the start.
 - **Recommended next step.** Approve Option B (Finance only) or Option A (all five). Then run the pre-deployment steps in DATABASE_MIGRATION_PLAN.md.
+
+### 2026-12-01 23:40 SLST — Finance deployment: pre-deployment checks on production (read-only)
+
+- **Access.** The owner logged in and linked Supabase CLI 3.5.0 (`npx supabase`) to `rcloiccaojcbohrfcjxx`. The direct database host is IPv6-only and unreachable from WSL, so the dumps and queries used the IPv4 session pooler with the CLI's temporary login role. Credentials were never printed or saved in the repository.
+- **Migration history.** `supabase migration list` and `supabase_migrations.schema_migrations` both end at `20261129000700`. Pending: `0800`, `0900`, `20261201000000`, `0100` and `0200`.
+- **Backup.** CLI-generated `pg_dump` 17.12 scripts. `schema.sql` (55 KB) and `data.sql` (21 KB, 44 tables' data) are saved in `E:/Personal project/Smart Couple mobile app/db-backups/2026-12-01-pre-finance-migrations/`, outside the repository and not committed, because they contain user data.
+- **Currency inventory** (read-only transaction, rolled back):
+  - one workspace, in LKR;
+  - expenses: 2 rows, all LKR;
+  - household budgets: 1 row, LKR.
+  - **No historical currency conflicts.** No `split_minor` values and no non-positive amounts.
+- **Catalog.** None of the Finance functions or tables exist yet. The `household_budgets` constraints `household_budgets_amount_minor_check` and `household_budgets_couple_id_month_currency_key` exist with the names the Finance migration drops.
+- **Production writes.** None. **Deployment.** Not started; awaiting the owner's explicit choice of Option A or B.
