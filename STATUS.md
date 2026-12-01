@@ -1,6 +1,6 @@
 # SmartCouple project status
 
-Updated 29 November 2026
+Updated 1 December 2026
 
 ## Current milestone
 
@@ -34,12 +34,14 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 
 | Check | Latest result |
 | --- | --- |
-| `flutter pub get` | Succeeded on 29 November 2026 after the administrator panel removal |
-| `flutter analyze` | No issues on 29 November 2026 after the administrator panel removal |
-| `flutter test` | All 31 tests passed on 29 November 2026 after the administrator panel removal. *(Earlier result, superseded: all 29 tests passed, including the browser confirmation handoff, Home after workspace creation and invitation acceptance, Home after session restoration, and logout isolation.)* |
+| `flutter pub get` | Succeeded on 30 November 2026 after the original UI restoration (adds `font_awesome_flutter`). *(Earlier result, superseded: succeeded on 29 November 2026 after the administrator panel removal.)* |
+| `flutter analyze` | No issues on 30 November 2026 after the original UI restoration. *(Earlier result, superseded: no issues on 29 November 2026 after the administrator panel removal.)* |
+| `flutter test` | All 31 tests passed on 30 November 2026 after the original UI restoration. The production routing test also asserts the original-design screen of every module. *(Earlier results, superseded: all 31 passed on 29 November 2026 after the administrator panel removal; before that, all 29 tests passed, including the browser confirmation handoff, Home after workspace creation and invitation acceptance, Home after session restoration, and logout isolation.)* |
+| Android debug build (original UI restoration) | `flutter build apk --debug --dart-define-from-file=supabase.local.json` built `app-debug.apk` on 30 November 2026. Installed and launched on `emulator-5554`. A profile APK was also built for faster on-device screenshots; no release signing was performed. |
+| Original UI on Android | On `emulator-5554` against production data, the restored dashboard, Finance (Dashboard, Expenses and Analysis), the new-transaction sheet, Shopping, Household Tasks, Calendar with its day sheet, the profile sheet and the workspace screen rendered in the original design. No production records were created or modified; the `SCQA1129` fixtures were only viewed. Saving records through the new forms on Android was not exercised. |
 | Android debug build (admin panel removal) | `flutter build apk --debug --dart-define-from-file=supabase.local.json` built `app-debug.apk` on 29 November 2026. Not installed on the emulator for this task. |
 | Administrator panel removal | `admin-panel/` and `supabase/verification/editorial_browser.py` removed. A repository search found no remaining website code, dependencies or broken `admin-panel` links. The article migration, RLS and `relationship_articles.sql` suite are unchanged. |
-| Android dashboard | Rebuilt and installed the debug APK on `emulator-5554`. Verified that the restored session opens the dashboard with the welcome header, existing Supabase workspace, four disabled household shortcuts, and Home navigation. |
+| Android dashboard | Rebuilt and installed the debug APK on `emulator-5554`. Verified that the restored session opens the dashboard with the welcome header, existing Supabase workspace, four disabled household shortcuts, and Home navigation. *(Superseded: the shortcuts are active and the dashboard uses the restored original design.)* |
 | Step 07 database and REST | Passed on disposable Supabase with PostgreSQL 17.12. Verified pre-registration and existing-account invitations, email and ownership restrictions, duplicate prevention, expiry, decline, revocation and replay protection. Two simultaneous acceptances waited on the workspace lock. Exactly one joined, the roster stayed at two, and other live invitations were revoked. A fresh Auth session still saw the membership. |
 | Step 07 Android | Debug APK built, installed, and launched on `emulator-5554`. The signed-in owner's invitation form loaded with Send invitation enabled against production. End-to-end testing awaits the authorized recipient account. |
 | Step 07 production | Approved migration `20261129000200_partner_invitations.sql` applied to `rcloiccaojcbohrfcjxx`. Catalog checks confirmed RLS and no direct client invitation or membership writes. The anonymous invitation table and incoming RPC both returned HTTP 401. |
@@ -63,7 +65,8 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 - The local backup branch `backup/firebase-before-supabase` at `446ce17` preserves the Firebase implementation and its cloud-only startup configuration.
 - Firebase Auth and Firestore remain available to legacy tests. Normal startup, account actions, profiles, workspaces, and partner invitations use Supabase.
 - Production has the database foundation, owner-only workspace settings, and partner invitation migrations. The new household migrations remain local. No changes were pushed. *(Superseded: the household migrations through `20261129000700` are deployed. See the current milestone.)*
-- Step 13–14 work is committed as `080f4ad` on `s/ui` and `n/fu`. The administrator panel removal was performed on `n/fu` and is uncommitted. Recovery point: local branch `checkpoint/pre-admin-panel-removal` at `080f4ad`.
+- Step 13–14 work is committed as `080f4ad` on `s/ui` and `n/fu`. The administrator panel removal was performed on `n/fu` and is uncommitted. Recovery point: local branch `checkpoint/pre-admin-panel-removal` at `080f4ad`. *(Superseded: the removal is committed as `d5ca3bf` on `n/ad`.)*
+- The original UI restoration is on local branch `ui/original-restoration`: `27f49e0` (design system and production screens) and `3c52097` (polish and STATUS entry), on top of `d5ca3bf`. Recovery point: local branch `checkpoint/pre-ui-restoration` at `d5ca3bf`. Not merged and not pushed.
 - Administrator panel backup outside the project: `E:/Personal project/Smart Couple mobile app/admin-panel-backup-2026-11-29/` (panel source, browser-test harness, and a Git bundle of the checkpoint branch).
 - Production migrations: `20261129000000` through `20261129000700` deployed. `20261129000800` (articles) and `20261129000900` (workspace departure) are committed locally and not deployed. The `delete-account` Edge Function is not deployed.
 - The administrator website is the independent project Smart-Couple-Admin-Panel. Its backend contract is [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md).
@@ -82,8 +85,12 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 - Supply official HTTPS URLs for privacy, terms, and support. Confirm the editorial account and review production rollout of the local article and workspace-departure migrations. Administrator assignment, website publishing, and privileged Edge Function deployment require approval.
 - Finish fresh-inbox email confirmation and recovery, production editorial-to-mobile publication, and final Step 15 verification.
 - Develop and host Smart-Couple-Admin-Panel in its own repository against [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md). It is outside the scope of this repository.
-- Commit the administrator panel removal on `n/fu` when approved.
-- Restore the original SmartCouple mobile UI from the reference website. This awaits separate instructions.
+- Commit the administrator panel removal on `n/fu` when approved. *(Done: committed as `d5ca3bf` on `n/ad`.)*
+- Restore the original SmartCouple mobile UI from the reference website. *(Done on `ui/original-restoration`; see the 30 November entry.)*
+- Review the restored UI on `ui/original-restoration` and merge it when approved.
+- Exercise create, edit, complete and delete through the restored forms on Android with disposable records or the two authorized partner accounts, then clean up any test data.
+- Verify the cream status band on a device or emulator that does not mask the status bar area.
+- Check the flag-gated article, workspace-departure and account-deletion screens in the restored design against a disposable Supabase project.
 
 ## Development history
 
