@@ -421,3 +421,90 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   - Optional: install Python `websockets` to re-run the older REST suites.
   - Payload tests for the Shopping, Tasks and Calendar editors (AUD-008).
 - **Recommended next step.** Owner review of the Finance UI on the local-stack build. Then run the read-only currency inventory and approve the migration rollout.
+
+### 2026-12-01 22:38 SLST — Finance integration bug: investigation start
+
+- **Bug.** The Android debug build configured with `supabase.local.json` (production project `rcloiccaojcbohrfcjxx`) shows "Could not load this information" with Try Again on the Finance Dashboard for December 2026. The budget and allocation cards show dashes. The report says Dashboard, Expenses, Debts and Analysis all fail. Treated as release-blocking.
+- **Branch and commit.** `new/uii` at `3a75cbe`, the same commit as `ui/original-restoration`. The working tree was clean.
+- **Recovery checkpoint.** New local branch `checkpoint/pre-finance-integration-fix` at `3a75cbe`. Earlier checkpoints are unchanged. A copy of STATUS.md was taken before this entry, to check append-only history later.
+- **Read before starting.** All of STATUS.md, plus DATABASE_MIGRATION_PLAN.md, FINANCE_ARCHITECTURE.md, the three Finance migrations, `finance_data.dart`, the Finance view, Debts, Home and Calendar consumers, and `supabase.local.json` (URL only; the key was not printed).
+- **Hypothesis.** This branch calls Finance RPCs from migrations `20261201000000`–`0200`. Those migrations have not been deployed (see the 19:15 entry and step 5 of the migration plan).
+- **Database and deployment.** None.
+- **Next step.** Confirm the exact production errors with read-only API probes, then on the emulator.
+
+### 2026-12-01 22:46 SLST — Finance integration bug: root cause confirmed
+
+- **Branch and commit.** `new/uii` at `3a75cbe`, with uncommitted diagnostics (see the next entries).
+- **Root cause.** The production database `rcloiccaojcbohrfcjxx` does not have the Finance migrations `20261201000000`, `20261201000100` and `20261201000200`. The app on this branch calls their functions, tables and columns. This is a deployment gap, not an application bug: the migration plan (step 5) already says the build must ship only after those migrations are live.
+- **Production API evidence.** Anonymous GET probes with the publishable key. GET cannot execute volatile functions, so nothing was written.
+  - All nine Finance RPCs return `404 PGRST202` ("Could not find the function … in the schema cache"): `finance_overview(month, workspace_id)`, `finance_occurrences`, `finance_debt_ledger`, `set_budget_plan`, `save_expense`, `delete_expense`, `add_debt_balance`, `record_settlement` and `reverse_settlement`.
+  - All six Finance tables return `404 PGRST205`: `expense_categories`, `expense_payments`, `expense_shares`, `expense_skips`, `finance_debts` and `finance_settlements`.
+  - The new columns return `400 42703`: `profiles.finance_debts_intro_hidden`, `household_budgets.scope` and `expenses.recurrence`.
+  - Controls: the deployed `expenses`, `household_budgets` and `profiles` return `401 42501` (exist, anonymous denied). So the schema cache is current, and the objects are genuinely absent.
+  - Also confirmed: `relationship_articles` returns `PGRST205` and `couples.archived_at` returns `42703`, so `20261129000800` and `20261129000900` are still undeployed.
+- **Android reproduction.** On `emulator-5554`, the production-config debug build restored the real two-member workspace. Sanitized `[finance]` logcat lines (new debug-only diagnostics):
+  - **Dashboard, Expenses and Analysis:** `finance_overview` returned `PGRST202`. All three tabs gate on the overview.
+  - **Debts:** first `profiles.finance_debts_intro_hidden` (HTTP 400 wrapping `42703`; the introduction card is shown anyway), then after Continue `finance_debt_ledger` returned `PGRST202`.
+  - **Home:** the Finance caption was silently missing (overview failure). **Calendar:** expense occurrences were silently missing (`finance_occurrences`).
+- **Secondary defect found.** On Expenses, a failed load showed the error card and also "No expenses for this month", so a failure read like an empty month.
+- **Authorized catalog access.** Not available: there is no Supabase CLI, `psql` or database session for production on this machine. Migration history, function signatures, grants, RLS and the currency inventory could not be read directly. The API probes above were used instead.
+- **Production writes.** None. No production record was viewed beyond what the app's own screens show.
+
+### 2026-12-01 22:50 SLST — Finance integration bug: pending production migrations
+
+| Migration | Purpose | Depends on | Production |
+| --- | --- | --- | --- |
+| `20261129000800_relationship_articles.sql` | Articles, `admin_users`, editorial RLS | `0000` | Not deployed. Unrelated to Finance. |
+| `20261129000900_workspace_departure.sql` | `couples.archived_at`, `leave_workspace`, account-deletion trigger | `0000`–`0700` | Not deployed. Unrelated to Finance (app use is behind `ENABLE_WORKSPACE_DEPARTURE`, off). |
+| `20261201000000_finance_foundation.sql` | Fixed workspace currency, budget plans, payments, shares, skips, categories, expense and overview RPCs | `0000`, `0100`, `0300`, `0400` | **Required.** Not deployed. |
+| `20261201000100_finance_debts.sql` | Manual debts, settlements with reversals, ledger RPCs, intro preference column | `20261201000000` | **Required.** Not deployed. |
+| `20261201000200_membership_realtime.sql` | Membership and workspace Broadcast events (AUD-005) | `0000`, `0300` | **Required** for live partner refresh. Not deployed. |
+
+- **Independence check.** The three Finance migrations do not reference any object created by `0800` or `0900`. The only shared object is `public.couples`: `0900` adds a column and `0200` adds a trigger.
+- **Ordering caveat.** `supabase db push` applies every pending local migration in version order, so it would also deploy `0800` and `0900`. Deploying Finance alone needs an explicit decision (see the deployment plan entry).
+- **Historical currency.** The Finance migrations do not convert, relabel or delete any amount. Existing rows keep their currency, become `scope = 'household'` and non-recurring budgets, and legacy expenses are read as single payments. The currency trigger only rejects new rows in another currency and any change of a stored currency. The production currency inventory is still pending (no authorized session).
+
+### 2026-12-01 23:05 SLST — Finance integration bug: corrections implemented
+
+- **Branch.** `new/uii`, parent `3a75cbe`.
+- **Files modified.**
+  - `lib/features/household/finance_data.dart`:
+    - new `FinanceError` categories `auth`, `missingBackend` and `invalidResponse`;
+    - `postgrestCode` unwraps codes delivered as HTTP 400 with a JSON body;
+    - `financeDiagnostic` produces sanitized lines;
+    - the debug-only `_diagnosed` wrapper on the overview, occurrences, ledger, categories and intro-flag providers.
+  - `lib/features/household/finance_widgets.dart`: the new categories map to the existing localized messages.
+  - `lib/features/household/finance_view.dart`: the Expenses table body is empty, instead of showing "No expenses for this month", when the load failed.
+  - `test/finance_view_test.dart`: helper options for errors and empty data, plus 3 regression widget tests.
+- **Files created.** `test/finance_errors_test.dart` (6 tests).
+- **Unchanged.**
+  - Colours, fonts, icons, layouts, cards, buttons, spacing, navigation and animations.
+  - The four Finance tabs, the error card and Try Again.
+  - No demo data, and no migration file.
+- **Migration changes.** None. The migrations are correct; they are only undeployed.
+
+### 2026-12-01 23:15 SLST — Finance integration bug: local verification complete
+
+- **Flutter.** `flutter analyze --no-pub`: no issues. `flutter test --no-pub`: 66/66 passed. `git diff --check`: clean. The Expenses regression test failed against the previous `finance_view.dart` and passes with the fix.
+- **Disposable Supabase.** Native PostgreSQL 17.12, Auth, PostgREST and Realtime from the cached CLI services in WSL, with a local gateway.
+  - **Production-equivalent order (Finance without `0800`/`0900`).** 4 applicable SQL suites, `concurrent_memberships.py`, `finance_concurrency.py` and the catalog check passed. `finance_rest.mjs` passed the 40 Finance checks, then stopped at its `0900`-only departure step.
+  - **All 13 in order.** Everything passed, including `finance_rest.mjs` 44/44.
+  - **Finance first, then `0800` and `0900` late.** Everything passed, including 44/44.
+  - The stacks were removed afterwards.
+- **Android against the production-equivalent stack.** All four tabs, Home, Calendar, live partner edit, settlements and reversal, and cold-restart persistence were correct. Zero `[finance]` failures in logcat. Values are in AUDIT_TEST_RESULTS.md. Screenshots are in `build/finance-integration-fix/` (local, Git-ignored).
+- **Android with production config.** Reinstalled the corrected build. All four tabs still fail, as expected, with exact diagnostics. Expenses no longer claims an empty month.
+- **Not verified.**
+  - Production catalog and currency inventory (no authorized session).
+  - Two physical devices.
+  - Production two-partner flow (needs deployment).
+  - The test UI driver typed into forms only on the login screen. Earlier sessions exercised the expense and budget forms on Android; this session exercised writes through authenticated REST.
+
+### 2026-12-01 23:18 SLST — Finance integration bug: production deployment plan prepared
+
+- **Plan.** "Production deployment plan for the Finance load failure" in DATABASE_MIGRATION_PLAN.md.
+  - **Option A:** `db push` of all five pending migrations.
+  - **Option B:** Finance only, with `0800` and `0900` later via `--include-all`.
+  - Each option has backup, inventory, dry-run, post-deployment probe, catalog and Android checks.
+  - **Recovery:** forward-only.
+- **Docs updated (appended).** DATABASE_MIGRATION_PLAN.md, FINANCE_ARCHITECTURE.md, AUDIT_TEST_RESULTS.md and FULL_PROJECT_AUDIT.md.
+- **Production deployment status.** Not deployed. Awaiting explicit owner approval of Option A or B. No production data was modified.

@@ -78,3 +78,15 @@ Existing rows were month-only household targets and keep that meaning. `set_budg
 | Combined allocations / difference | sum of allocations / target − combined |
 
 Debt declarations and settlements are never counted as spending.
+
+## Load failures and diagnostics (1 December 2026)
+
+- Each Finance read provider runs its query through `_diagnosed` in `finance_data.dart`. In debug builds, a failure logs one sanitized `[finance] <operation> failed: <category> code=<code> message=<message>` line. Bearer tokens, JWTs and `sb_publishable_`/`sb_secret_` keys are removed, and lines are capped at 300 characters. Release builds log nothing. The error is rethrown unchanged.
+- `financeError` categories:
+  - `missingBackend`: `PGRST202`, `PGRST204`, `PGRST205`, `42883`, `42P01`, `42703`. The database is behind the app's migrations.
+  - `auth`: an `AuthException` or a `PGRST3xx` JWT error.
+  - `denied`: `42501`.
+  - `network`, `invalidResponse` (`TypeError`/`FormatException` while decoding), `invalid`, `duplicate`, `overpayment` and `unknown`.
+  - `postgrestCode` unwraps an inner PostgREST code when an error arrives as an HTTP status with a JSON body (for example a `maybeSingle` read of a missing column).
+- Users still see the existing localized messages and Try Again card. `missingBackend` and `invalidResponse` use the generic message, and `auth` uses the access-denied message. Raw database text is never shown.
+- An empty successful response (no plans, expenses or debts) renders empty or zero states. A failed load renders only the error card: the Expenses table no longer adds "No expenses for this month" under it.

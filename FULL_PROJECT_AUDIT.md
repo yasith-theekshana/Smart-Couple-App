@@ -648,3 +648,14 @@ New observations during this phase:
 - **P3 — currency format.** `currencyText` shows the ISO code ("600,00 EUR") where the reference shows "€". This existing helper is used across the app. The large dashboard amounts already use the symbol. The difference was left unchanged to avoid altering other screens.
 - **P3 — shares follow the seats at save time.** Responsibility shares are stored against the members at the time of saving. If a partner leaves and a new partner joins, older shares that refer to the departed member are left out of the new pair's automatic debts.
 - **Release gate.** The app build on this branch requires the three Finance migrations. Against the current production schema, Finance shows its load-error state.
+
+## Finance production load failure — 1 December 2026
+
+- **Release-blocking finding.** The Finance code on `ui/original-restoration`/`new/uii` requires migrations `20261201000000`–`0200`, which production does not have. All four Finance tabs show the load-error card; Home and Calendar silently lose Finance data. Evidence and the deployment plan are in AUDIT_TEST_RESULTS.md and DATABASE_MIGRATION_PLAN.md.
+- **Fixed locally.**
+  - Sanitized debug diagnostics and distinct error categories (missing backend, auth, denied, network, invalid response).
+  - The Expenses tab no longer shows "No expenses for this month" under a load failure.
+- **Open.**
+  - Production deployment of the three Finance migrations (owner approval; Option A or B).
+  - The decision on `0800` and `0900`.
+  - The read-only currency inventory.

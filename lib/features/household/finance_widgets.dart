@@ -458,9 +458,11 @@ String financeErrorText(AppLocalizations s, Object error) =>
     switch (financeError(error)) {
       FinanceError.overpayment => s.financeOverpayment,
       FinanceError.duplicate => s.financeDuplicate,
-      FinanceError.denied => s.financeDenied,
+      FinanceError.denied || FinanceError.auth => s.financeDenied,
       FinanceError.network => s.financeNetwork,
       FinanceError.invalid => s.householdInvalid,
+      FinanceError.missingBackend ||
+      FinanceError.invalidResponse ||
       FinanceError.unknown => s.householdSaveError,
     };
 

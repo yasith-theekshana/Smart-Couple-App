@@ -56,3 +56,40 @@ Each migration is additive:
 6. Repeat the two-partner Android check in production with disposable `SCQA*`-style records, then remove them. The `SCQA1129` fixtures stay untouched.
 
 Rollback strategy: forward-only. A corrective migration may restore the old unique key on `household_budgets` only if no member allocation rows exist. Backup restoration is reserved for an approved recovery operation.
+
+## Production deployment plan for the Finance load failure (1 December 2026, awaiting approval)
+
+**Why this is needed.** The production-connected app on `ui/original-restoration` and `new/uii` shows "Could not load this information" on all four Finance tabs. Production `rcloiccaojcbohrfcjxx` returns `404 PGRST202` for every Finance RPC, `404 PGRST205` for the six Finance tables and `400 42703` for the new columns. The local build is verified against a disposable stack. It cannot work in production until the three Finance migrations are live.
+
+**Required migrations, in order.**
+1. `20261201000000_finance_foundation.sql`
+2. `20261201000100_finance_debts.sql`
+3. `20261201000200_membership_realtime.sql`
+
+Each depends only on deployed migrations (`0000`–`0700`). None references `0800` or `0900`.
+
+**Pending but unrelated.** `20261129000800_relationship_articles.sql` and `20261129000900_workspace_departure.sql` are older and still undeployed. The owner must choose one of:
+
+- **Option A: deploy all five** with `supabase db push`, which applies them in version order. Verified on a disposable stack: all 13 migrations, all six SQL suites, both concurrency suites and `finance_rest.mjs` 44/44. This also publishes the article tables (no administrator is assigned, so nothing can be published) and the departure RPC (the app keeps it behind `ENABLE_WORKSPACE_DEPARTURE`, off). It also installs the `before delete on auth.users` trigger.
+- **Option B: deploy the Finance migrations only** (recommended if `0800` and `0900` are not yet approved). `db push` cannot skip older pending versions. Instead, apply the three files with `supabase migration up --linked` after moving `0800` and `0900` out of `supabase/migrations/` for that one command, then move them back. Alternatively, run each file in the SQL editor and record it with `supabase migration repair --status applied <version>`. Verified on a disposable stack:
+  - **Finance only:** `database_foundation`, `workspace_settings`, `household_modules` and `finance` suites, both concurrency suites, and `finance_rest.mjs` 40/40 Finance checks. The 4 remaining checks call `leave_workspace` from `0900` and cannot run without it.
+  - **Then `0800` and `0900` applied afterwards, out of order:** all six SQL suites, both concurrency suites and 44/44 REST checks passed. Later deploying them needs `supabase db push --include-all`.
+
+**Before deploying (owner).**
+1. Take a recoverable backup: Dashboard backup or PITR point, or `supabase db dump --linked` of schema and data.
+2. Run the read-only currency inventory at the top of this document. Rows in another currency are kept and reported separately; nothing is converted or relabelled.
+3. Run `supabase migration list --linked` and confirm the remote ends at `20261129000700`.
+4. Run `supabase db push --dry-run` (Option A) or review the exact three files (Option B).
+
+**After deploying.**
+1. `supabase migration list --linked` shows the chosen versions.
+2. Repeat the anonymous probes. The Finance RPCs and tables must change from `404 PGRST202`/`PGRST205` to `401 42501`. The columns must change from `42703` to `401`.
+3. Catalog check (SQL editor, read-only):
+   - RLS is enabled on the six new tables.
+   - The nine RPCs are executable by `authenticated` and not by `anon`.
+   - The Broadcast triggers exist.
+4. On Android with the production build, open each Finance tab. Logcat must have no `[finance] … failed` lines. Then run the two-partner check with disposable `SCQA*` records and remove them afterwards.
+
+**Recovery.** Forward-only. The migrations are additive and do not modify existing amounts, currencies or IDs. If something goes wrong, the app remains in its current load-error state (no data loss). Fix forward with a corrective migration. Backup restoration needs separate approval.
+
+**Status.** Not deployed. Deployment requires explicit owner approval of Option A or B.

@@ -185,3 +185,38 @@ Not verified:
 - Daylight-saving behaviour on a device set to a DST time zone.
 - Reinstall followed by login (language), which is covered only through the server-stored `preferred_language`.
 - Two physical devices at once: the partner was driven over the Data API.
+
+## Finance integration bug — 1 December 2026 (production load failure)
+
+| Check | Environment | Result |
+| --- | --- | --- |
+| Anonymous GET probes | Production `rcloiccaojcbohrfcjxx` | 9 Finance RPCs `404 PGRST202`; 6 Finance tables `404 PGRST205`; `profiles.finance_debts_intro_hidden`, `household_budgets.scope`, `expenses.recurrence` `400 42703`; controls `expenses`, `household_budgets`, `profiles` `401 42501`. Root cause: the Finance migrations are not deployed. |
+| Android reproduction | `emulator-5554`, production config | Dashboard, Expenses and Analysis failed on `finance_overview` (`PGRST202`). Debts failed on the intro column (`42703`) and `finance_debt_ledger` (`PGRST202`). The Home caption and Calendar expenses were silently missing. |
+| `flutter analyze` | Local | No issues |
+| `flutter test` | Local | 66/66 passed (57 earlier plus 9 new: 6 error-classification and diagnostic tests, 3 Finance widget regressions). The Expenses regression fails on the previous view and passes with the fix. |
+| `git diff --check` | Local | Clean |
+| Disposable stack, production-equivalent (`0000`–`0700` plus the 3 Finance migrations) | WSL native services | `database_foundation`, `workspace_settings`, `household_modules`, `finance` passed. `concurrent_memberships.py` and `finance_concurrency.py` passed. `finance_rest.mjs` 40/40 Finance checks; the 4 departure checks need `0900` (`leave_workspace`). Catalog: 6 tables with RLS; 9 RPCs executable by `authenticated` only. |
+| Disposable stack, all 13 in order | WSL native services | All 6 SQL suites, both concurrency suites, `finance_rest.mjs` 44/44 |
+| Disposable stack, Finance first then `0800`/`0900` late | WSL native services | All 6 SQL suites, both concurrency suites, `finance_rest.mjs` 44/44 |
+| Android against the production-equivalent stack | `emulator-5554`, two seeded partners | See below. Zero `[finance]` failures in logcat. |
+| Android with production config after the fix | `emulator-5554` | Still fails (expected until deployment). Expenses shows only the error card. The diagnostics name `PGRST202` and `42703`. |
+
+**Android against the production-equivalent stack.** The fixtures covered: a recurring target and allocations from October, a one-month December override, a custom category, individual, shared, recurring, full-responsibility and percentage-split expenses, a manual debt, and partial, full and reversed settlements.
+
+- **Home:** caption 1 450,39 EUR.
+- **Dashboard:** 2 600 one-month target; recurring allocations 1 200 and 1 100; difference 300.
+- **Expenses:** date and A–Z sorting; the shared expense in one row with both payments; rent recurring on the 31st.
+- **Debts:**
+  - Hiding the introduction persisted.
+  - December: 625,00 against 60,99, net 464,01 after a 100,00 partial payment.
+  - November settled; October reopened by the reversal.
+  - The detail sheet lists the source expenses and payment history.
+  - A partner edit to the shared expense arrived live (net 444,01, still one row).
+- **Analysis:** savings 1 149,61 and status 56%; per-member remaining 969,61 and −120,00; category totals. Settlements were not counted as spending.
+- **Calendar:** rent on 31 December and the veterinarian expense on the 10th.
+- **Cold restart:** the session was restored with the same totals.
+
+**Not run.**
+- Production catalog, migration history and currency inventory: no authorized database session.
+- Two physical devices.
+- Production two-partner check: needs deployment.

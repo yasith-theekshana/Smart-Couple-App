@@ -325,8 +325,12 @@ class _FinanceViewState extends ConsumerState<FinanceView> {
                     ],
                   ),
                 ),
-                if (rows == null && !state.hasError)
-                  const AppLoadingIndicator()
+                // A failed load is reported by the card above; it is not an
+                // empty month.
+                if (rows == null)
+                  state.hasError
+                      ? const SizedBox.shrink()
+                      : const AppLoadingIndicator()
                 else if (sorted.isEmpty)
                   AppEmptyState(message: s.financeNoExpenses)
                 else

@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -277,7 +280,10 @@ final financeOverviewProvider = FutureProvider.autoDispose
       final scope = ref.watch(householdScopeProvider);
       final repository = ref.watch(financeRepositoryProvider);
       if (scope == null || repository == null) return null;
-      return repository.overview(scope, month);
+      return _diagnosed(
+        'finance_overview',
+        () => repository.overview(scope, month),
+      );
     }, retry: (_, _) => null);
 
 final financeOccurrencesProvider = FutureProvider.autoDispose
@@ -285,7 +291,10 @@ final financeOccurrencesProvider = FutureProvider.autoDispose
       final scope = ref.watch(householdScopeProvider);
       final repository = ref.watch(financeRepositoryProvider);
       if (scope == null || repository == null) return const [];
-      return repository.occurrences(scope, range);
+      return _diagnosed(
+        'finance_occurrences',
+        () => repository.occurrences(scope, range),
+      );
     }, retry: (_, _) => null);
 
 final financeLedgerProvider = FutureProvider.autoDispose<DebtLedger?>((
@@ -294,7 +303,7 @@ final financeLedgerProvider = FutureProvider.autoDispose<DebtLedger?>((
   final scope = ref.watch(householdScopeProvider);
   final repository = ref.watch(financeRepositoryProvider);
   if (scope == null || repository == null) return null;
-  return repository.ledger(scope);
+  return _diagnosed('finance_debt_ledger', () => repository.ledger(scope));
 }, retry: (_, _) => null);
 
 final expenseCategoriesProvider = FutureProvider.autoDispose<List<String>>((
@@ -303,14 +312,17 @@ final expenseCategoriesProvider = FutureProvider.autoDispose<List<String>>((
   final scope = ref.watch(householdScopeProvider);
   final repository = ref.watch(financeRepositoryProvider);
   if (scope == null || repository == null) return const [];
-  return repository.categories(scope);
+  return _diagnosed('expense_categories', () => repository.categories(scope));
 }, retry: (_, _) => null);
 
 final debtsIntroHiddenProvider = FutureProvider.autoDispose<bool>((ref) async {
   final scope = ref.watch(householdScopeProvider);
   final repository = ref.watch(financeRepositoryProvider);
   if (scope == null || repository == null) return true;
-  return repository.introHidden(scope);
+  return _diagnosed(
+    'profiles.finance_debts_intro_hidden',
+    () => repository.introHidden(scope),
+  );
 }, retry: (_, _) => null);
 
 /// Refreshes every shared finance result after a write or a Broadcast event.
@@ -331,22 +343,77 @@ void invalidateFinanceFrom(WidgetRef ref) {
     ..invalidate(expenseCategoriesProvider);
 }
 
-/// Error categories shown with specific localized messages.
-enum FinanceError { invalid, duplicate, overpayment, denied, network, unknown }
+/// Error categories. The UI maps them to its existing localized messages;
+/// [financeDiagnostic] reports them in debug builds.
+enum FinanceError {
+  invalid,
+  duplicate,
+  overpayment,
+
+  /// Signed in, but row-level security or a membership check refused.
+  denied,
+
+  /// The session is missing, expired or rejected.
+  auth,
+
+  /// The backend lacks a Finance function, table or column: the database is
+  /// behind the app's migrations (PostgREST schema cache miss or undefined
+  /// object).
+  missingBackend,
+
+  /// The backend answered with a shape the app cannot decode.
+  invalidResponse,
+  network,
+  unknown,
+}
+
+/// PostgREST and PostgreSQL codes for a function, table or column that does
+/// not exist in the connected database.
+const _missingBackendCodes = {
+  'PGRST202', // function not in the schema cache
+  'PGRST204', // column not in the schema cache
+  'PGRST205', // table not in the schema cache
+  '42883', // undefined_function
+  '42P01', // undefined_table
+  '42703', // undefined_column
+};
+
+/// The database or PostgREST code of [error]. Some failures (for example a
+/// `maybeSingle` read of an undefined column) arrive with the HTTP status as
+/// the code and the PostgREST error body as the message; the inner code is
+/// used then.
+String postgrestCode(PostgrestException error) {
+  final code = error.code ?? '';
+  if (RegExp(r'^\d{3}$').hasMatch(code) && error.message.startsWith('{')) {
+    try {
+      final body = jsonDecode(error.message);
+      if (body is Map && body['code'] is String) return body['code'] as String;
+    } on FormatException {
+      // Not a PostgREST body; keep the HTTP status.
+    }
+  }
+  return code;
+}
 
 FinanceError financeError(Object error) {
   if (error is PostgrestException) {
     if (error.message.contains('exceeds the outstanding')) {
       return FinanceError.overpayment;
     }
-    return switch (error.code) {
+    final code = postgrestCode(error);
+    if (_missingBackendCodes.contains(code)) return FinanceError.missingBackend;
+    if (code.startsWith('PGRST3') || code == '401') return FinanceError.auth;
+    return switch (code) {
       '23505' => FinanceError.duplicate,
       '23514' || '22023' || '23502' || '22P02' => FinanceError.invalid,
       '42501' => FinanceError.denied,
       _ => FinanceError.unknown,
     };
   }
-  if (error is AuthException) return FinanceError.denied;
+  if (error is AuthException) return FinanceError.auth;
+  if (error is TypeError || error is FormatException) {
+    return FinanceError.invalidResponse;
+  }
   final text = '$error';
   if (text.contains('SocketException') ||
       text.contains('ClientException') ||
@@ -354,4 +421,40 @@ FinanceError financeError(Object error) {
     return FinanceError.network;
   }
   return FinanceError.unknown;
+}
+
+final _secretPattern = RegExp(
+  r'(eyJ[\w-]+\.[\w-]+\.[\w-]+)|(sb_(publishable|secret)_[\w-]+)|'
+  r'(Bearer\s+\S+)',
+);
+
+/// One sanitized line describing [error] for debug logs: category, code and
+/// a shortened message with anything resembling a token removed. Never shown
+/// to users.
+String financeDiagnostic(Object error) {
+  final category = financeError(error).name;
+  final String detail;
+  if (error is PostgrestException) {
+    detail = 'code=${postgrestCode(error)} message=${error.message}';
+  } else if (error is AuthException) {
+    detail = 'status=${error.statusCode} code=${error.code}';
+  } else {
+    detail = '${error.runtimeType}: $error';
+  }
+  final line = '$category ${detail.replaceAll(_secretPattern, '<redacted>')}';
+  return line.length > 300 ? '${line.substring(0, 300)}…' : line;
+}
+
+/// Runs a Finance read and, in debug builds, logs a sanitized diagnostic
+/// when it fails. The error is rethrown unchanged so the UI keeps its
+/// existing load-failure state.
+Future<T> _diagnosed<T>(String operation, Future<T> Function() read) async {
+  try {
+    return await read();
+  } catch (error) {
+    if (kDebugMode) {
+      debugPrint('[finance] $operation failed: ${financeDiagnostic(error)}');
+    }
+    rethrow;
+  }
 }

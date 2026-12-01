@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:smart_couple/app/theme/app_theme.dart';
 import 'package:smart_couple/features/couple/data/couple_workspace.dart';
 import 'package:smart_couple/features/household/finance_data.dart';
@@ -75,6 +76,9 @@ Future<void> _pump(
   int target = 580000,
   int? spend,
   bool introHidden = false,
+  bool empty = false,
+  Object? overviewError,
+  Object? ledgerError,
   List<WorkspacePerson> people = const [
     (id: _a, name: 'Alex'),
     (id: _b, name: 'Sam'),
@@ -88,8 +92,18 @@ Future<void> _pump(
       overrides: [
         householdScopeProvider.overrideWithValue(_scope),
         workspacePeopleProvider.overrideWith((ref) async => people),
-        financeOverviewProvider.overrideWith(
-          (ref, month) async => FinanceOverview(
+        financeOverviewProvider.overrideWith((ref, month) async {
+          if (overviewError != null) throw overviewError;
+          if (empty) {
+            return FinanceOverview(
+              currency: 'EUR',
+              month: month,
+              target: null,
+              allocations: const {},
+              occurrences: const [],
+            );
+          }
+          return FinanceOverview(
             currency: 'EUR',
             month: month,
             target: _plan(target),
@@ -104,10 +118,21 @@ Future<void> _pump(
               _dinner(month),
               if (spend != null) _rent(month, spend),
             ],
-          ),
-        ),
-        financeLedgerProvider.overrideWith(
-          (ref) async => DebtLedger(
+          );
+        }),
+        financeLedgerProvider.overrideWith((ref) async {
+          if (ledgerError != null) throw ledgerError;
+          if (empty) {
+            return const DebtLedger(
+              currency: 'EUR',
+              first: _a,
+              second: _b,
+              months: [],
+              debts: [],
+              settlements: [],
+            );
+          }
+          return DebtLedger(
             currency: 'EUR',
             first: _a,
             second: _b,
@@ -120,8 +145,8 @@ Future<void> _pump(
             ],
             debts: const [],
             settlements: const [],
-          ),
-        ),
+          );
+        }),
         debtsIntroHiddenProvider.overrideWith((ref) async => introHidden),
         expenseCategoriesProvider.overrideWith((ref) async => const []),
       ],
@@ -240,5 +265,63 @@ void main() {
     expect(find.text('SAM'), findsNothing);
     await _openTab(tester, 'DEBTS');
     expect(find.text('INVITE YOUR PARTNER TO SHARE BALANCES.'), findsOneWidget);
+  });
+
+  group('Backend without the Finance migrations', () {
+    // What production returned on 1 December 2026.
+    const missingOverview = PostgrestException(
+      message:
+          'Could not find the function public.finance_overview(month, '
+          'workspace_id) in the schema cache',
+      code: 'PGRST202',
+      details: 'Not Found',
+    );
+    const missingLedger = PostgrestException(
+      message:
+          'Could not find the function '
+          'public.finance_debt_ledger(workspace_id) in the schema cache',
+      code: 'PGRST202',
+      details: 'Not Found',
+    );
+    const loadError = 'Could not load this information.';
+
+    testWidgets('Dashboard, Expenses and Analysis show the load failure', (
+      tester,
+    ) async {
+      await _pump(tester, overviewError: missingOverview);
+      expect(find.text(loadError), findsOneWidget);
+      for (final tab in ['EXPENSES', 'ANALYSIS']) {
+        await _openTab(tester, tab);
+        expect(find.text(loadError), findsOneWidget, reason: tab);
+        // A failure is not reported as an empty month.
+        expect(find.text('NO EXPENSES FOR THIS MONTH'), findsNothing);
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Debts shows the load failure, not an empty ledger', (
+      tester,
+    ) async {
+      await _pump(tester, introHidden: true, ledgerError: missingLedger);
+      await _openTab(tester, 'DEBTS');
+      expect(find.text(loadError), findsOneWidget);
+      expect(find.text('NO BALANCES YET'), findsNothing);
+    });
+  });
+
+  testWidgets('An empty workspace shows empty states, not a load failure', (
+    tester,
+  ) async {
+    await _pump(tester, empty: true, introHidden: true);
+    expect(find.text('Could not load this information.'), findsNothing);
+    for (final tab in ['EXPENSES', 'DEBTS', 'ANALYSIS']) {
+      await _openTab(tester, tab);
+      expect(
+        find.text('Could not load this information.'),
+        findsNothing,
+        reason: tab,
+      );
+    }
+    expect(tester.takeException(), isNull);
   });
 }
