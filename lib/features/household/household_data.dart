@@ -263,6 +263,23 @@ class HouseholdRepository {
     return row['id'] as String;
   }
 
+  /// Renames a named list. Names stay unique per workspace (database index).
+  Future<void> renameShoppingList(
+    HouseholdScope scope,
+    String id,
+    String name,
+  ) async {
+    _verify(scope);
+    await client
+        .from('shopping_lists')
+        .update({'name': name})
+        .eq('id', id)
+        .eq('couple_id', scope.workspace.id)
+        .select('id')
+        .single();
+    _verify(scope);
+  }
+
   /// Deletes a named list; the database deletes its items with it.
   Future<void> deleteShoppingList(HouseholdScope scope, String id) async {
     _verify(scope);

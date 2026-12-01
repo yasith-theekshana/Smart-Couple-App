@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../core/widgets/design_system.dart';
-import 'finance_widgets.dart' show currencySymbol, tableAmount;
+import 'finance_widgets.dart' show GoldSelect, currencySymbol, tableAmount;
 import 'household_actions.dart';
 import 'household_data.dart';
 
@@ -104,6 +104,33 @@ class _ShoppingViewState extends ConsumerState<ShoppingView>
       setState(() => _listId = created);
     } else if (!saved) {
       // The name may have been taken by the partner meanwhile.
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.shoppingListExists)));
+    }
+  }
+
+  Future<void> _renameList(ShoppingList list, List<ShoppingList> lists) async {
+    final s = context.strings;
+    final name = await showAppDialog<String>(
+      context: context,
+      builder: (_) => _ListNameDialog(
+        title: s.shoppingRenameList,
+        action: s.save,
+        initial: list.name,
+        existing: {
+          for (final other in lists)
+            if (other.id != list.id) other.name.trim().toLowerCase(),
+        },
+      ),
+    );
+    if (name == null || name == list.name || !mounted) return;
+    final saved = await mutate(
+      (repository, scope) =>
+          repository.renameShoppingList(scope, list.id, name),
+    );
+    if (!mounted) return;
+    ref.invalidate(shoppingListsProvider);
+    if (!saved) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(s.shoppingListExists)));
     }
@@ -237,17 +264,52 @@ class _ShoppingViewState extends ConsumerState<ShoppingView>
             ],
           ),
           const SizedBox(height: 16),
-          // Quick switch between the main list and the named lists.
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: AppChoiceChips<String?>(
-              options: [
-                (null, s.shoppingMainList),
-                for (final list in lists) (list.id, list.name),
-              ],
-              value: listId,
-              onChanged: busy ? null : (id) => setState(() => _listId = id),
-            ),
+          // Dropdown of all lists (main list first) and the rename button.
+          // The dropdown value must be one of its options, so a list that
+          // is still loading shows the main list until it arrives.
+          Row(
+            children: [
+              Expanded(
+                child: GoldSelect<String?>(
+                  value: selected?.id,
+                  icon: FontAwesomeIcons.chevronDown,
+                  options: [
+                    (null, s.shoppingMainList),
+                    for (final list in lists) (list.id, list.name),
+                  ],
+                  onChanged: busy ? null : (id) => setState(() => _listId = id),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Tooltip(
+                message: s.shoppingRenameList,
+                child: Opacity(
+                  opacity: selected == null || !ready ? 0.4 : 1,
+                  child: Pressable(
+                    scale: 0.9,
+                    semanticLabel: s.shoppingRenameList,
+                    onTap: selected == null || !ready
+                        ? null
+                        : () => _renameList(selected, lists),
+                    child: Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: AppColors.paper,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.gold, width: 2),
+                      ),
+                      alignment: Alignment.center,
+                      child: const FaIcon(
+                        FontAwesomeIcons.pen,
+                        size: 12,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           _QuickAdd(
@@ -302,15 +364,25 @@ typedef _ListChoice = ({String? id, String name, bool delete});
 
 /// Asks for a new list name and rejects names already used in the workspace.
 class _ListNameDialog extends StatefulWidget {
-  const _ListNameDialog({required this.existing});
+  const _ListNameDialog({
+    required this.existing,
+    this.title,
+    this.action,
+    this.initial = '',
+  });
   final Set<String> existing;
+
+  /// Dialog title and button; default to Create list / Create.
+  final String? title;
+  final String? action;
+  final String initial;
 
   @override
   State<_ListNameDialog> createState() => _ListNameDialogState();
 }
 
 class _ListNameDialogState extends State<_ListNameDialog> {
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initial);
   String? _error;
 
   @override
@@ -335,7 +407,7 @@ class _ListNameDialogState extends State<_ListNameDialog> {
   Widget build(BuildContext context) {
     final s = context.strings;
     return AppDialog(
-      title: s.shoppingCreateList,
+      title: widget.title ?? s.shoppingCreateList,
       icon: FontAwesomeIcons.folderPlus,
       actions: [
         AppButton(
@@ -344,7 +416,7 @@ class _ListNameDialogState extends State<_ListNameDialog> {
           onPressed: () => Navigator.pop(context),
         ),
         AppButton(
-          s.shoppingCreate,
+          widget.action ?? s.shoppingCreate,
           tone: AppButtonTone.gold,
           onPressed: _submit,
         ),

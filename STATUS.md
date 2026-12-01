@@ -681,3 +681,16 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   - Home "Pending" counts every list.
 - **Not verified.** Two physical devices on production; the REST/Realtime suite for shopping lists (`household_rest.py` needs Python `websockets`).
 - **Leftover fixture.** `SCQA1129Shopping` is still in production.
+
+### 2026-12-02 01:45 SLST — Shopping: list dropdown and rename list (owner request)
+
+- **Branch.** `new/uii`, parent `c08a2fd`. No migration change: `update(name)` and the per-workspace unique name index already exist in `20261202000000` (deployed).
+- **Changes.**
+  - **Dropdown.** The list filter chips are replaced by the gold dropdown already used in Finance (`GoldSelect`), listing the main list and every named list. Its value is always one of its options: a just-created list that has not loaded yet shows the main list until it arrives.
+  - **Rename.** A gold-bordered pencil button beside the dropdown renames the selected named list and is disabled on the main list. It reuses the list-name dialog, prefilled with the current name, with a client duplicate check (excluding the list itself) and the database unique index as the final guard.
+  - Strings `shoppingRenameList` ("Rename list" / "Renommer la liste").
+- **Files.** `household_data.dart` (`renameShoppingList`), `shopping_view.dart`, `app_en.arb`, `app_fr.arb` and `test/shopping_lists_test.dart`. The dropdown test replaces the chip test; a new rename test covers disabled on main, prefilled name and empty-name rejection.
+- **Verification.**
+  - `flutter analyze`: no issues. `flutter test`: 72/72. `git diff --check`: clean.
+  - Production build on `emulator-5554`, view only: the dropdown listed Main Shopping List, list2 and Weekend party. Selecting Weekend party showed its 2 items and 100.00 Rs. The rename dialog opened prefilled and was cancelled. No errors in logcat.
+  - **No production record was changed.** Saving a rename was not run on the live data; renaming is covered by the `shopping_lists.sql` suite.

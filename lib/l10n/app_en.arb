@@ -407,6 +407,7 @@
   "shoppingListNameHint": "E.g: Weekend, Party...",
   "shoppingListExists": "A list with this name already exists.",
   "shoppingCreate": "Create",
+  "shoppingRenameList": "Rename list",
   "shoppingHistoryTitle": "Shopping History",
   "shoppingHistoryHint": "Select a list to open it.",
   "shoppingDeleteMainConfirm": "Delete all items in the main list?",

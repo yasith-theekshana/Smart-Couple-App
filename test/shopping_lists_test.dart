@@ -103,13 +103,45 @@ void main() {
     expect(find.text('DELETE'), findsOneWidget);
   });
 
-  testWidgets('The list filter switches to a named list', (tester) async {
+  Future<void> openParty(WidgetTester tester) async {
+    await tester.tap(find.byType(DropdownButton<String?>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('PARTY').last);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('The list dropdown shows all lists and switches', (tester) async {
     await _pump(tester);
-    await tester.tap(find.text('PARTY'));
+    await tester.tap(find.byType(DropdownButton<String?>));
+    await tester.pumpAndSettle();
+    // The open menu lists the main list and every named list.
+    expect(find.text('MAIN SHOPPING LIST'), findsWidgets);
+    expect(find.text('PARTY'), findsWidgets);
+    await tester.tap(find.text('PARTY').last);
     await tester.pumpAndSettle();
     expect(find.text('cake'), findsOneWidget);
     expect(find.text('potato'), findsNothing);
     expect(find.text('15.00€'), findsWidgets);
+  });
+
+  testWidgets('Rename is only offered for named lists', (tester) async {
+    await _pump(tester);
+    // On the main list the rename button does nothing.
+    await tester.tap(find.byTooltip('Rename list'));
+    await tester.pumpAndSettle();
+    expect(find.text('RENAME LIST'), findsNothing);
+
+    await openParty(tester);
+    await tester.tap(find.byTooltip('Rename list'));
+    await tester.pumpAndSettle();
+    expect(find.text('RENAME LIST'), findsOneWidget);
+    // The current name is prefilled.
+    expect(find.widgetWithText(TextField, 'Party'), findsOneWidget);
+    // An empty name is rejected.
+    await tester.enterText(find.widgetWithText(TextField, 'Party'), '  ');
+    await tester.tap(find.text('SAVE'));
+    await tester.pumpAndSettle();
+    expect(find.text('RENAME LIST'), findsOneWidget);
   });
 
   testWidgets('History lists the main and named lists with totals', (
