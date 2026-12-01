@@ -1665,3 +1665,9 @@ Confirm that the original approved UI design, colors, typography, components and
 The final application must look like the original SmartCouple design while supporting complete, persistent and secure financial functionality.
 
 Begin development now.
+
+---
+
+## Implementation status note — 1 December 2026
+
+The requirements above are unchanged. For the implementation and its verification status, see the latest STATUS.md entries, [FEATURE_GAP_REPORT.md](FEATURE_GAP_REPORT.md) ("Finance status after implementation") and [FINANCE_ARCHITECTURE.md](FINANCE_ARCHITECTURE.md) ("Implemented design").

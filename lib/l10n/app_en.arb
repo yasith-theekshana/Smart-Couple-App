@@ -603,5 +603,16 @@
     }
   },
   "financeUtilization": "Used",
-  "financeRemaining": "Remaining"
+  "financeRemaining": "Remaining",
+  "financeOwesTo": "{debtor} owes {creditor}",
+  "@financeOwesTo": {
+    "placeholders": {
+      "debtor": {
+        "type": "String"
+      },
+      "creditor": {
+        "type": "String"
+      }
+    }
+  }
 }

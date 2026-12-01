@@ -107,3 +107,17 @@ Full security suites on the disposable stack, REST/Realtime/concurrency/HTTP sui
 ## Recommended order
 
 `0` → `1` (1.1–1.4 and 1.14 first) → `2` → `3` → `4.1` → `4.4` → `4.2` → `4.3` → `4.5` → `4.6` → `4.7` → `4.8` → `4.9` → `4.10` → `5` → `6`.
+
+## Progress — 1 December 2026 (Finance implementation, local)
+
+- **Phase 0.1:** partially met without installing tooling. A disposable native stack was assembled from the cached CLI services (PostgreSQL, Auth, PostgREST, Realtime) with a dependency-free gateway. The Python REST suites still need the `websockets` package.
+- **Phase 1:**
+  - 1.1 (AUD-002), 1.2 (AUD-003) and 1.3 (AUD-004) are done.
+  - 1.7 is done through the Finance rewrite: workspace currency, signed status, budget editing.
+  - 1.4 is partly done (Finance errors only).
+  - 1.14 is partly done: Finance coverage was added; the Shopping, Tasks and Calendar editors are still uncovered.
+- **Phase 2:** done locally (2.1–2.3), with the membership trigger verified over Realtime.
+- **Phase 4:**
+  - 4.1 debts and settlement, 4.2 savings chart (based on allocations rather than an income table), 4.3 recurring payments (expanded on read, so no scheduler is needed) and 4.4 persisted categories are done locally.
+  - 4.5–4.11 remain out of the approved Finance scope.
+- **Phase 3 and production rollout:** waiting for approval. See [DATABASE_MIGRATION_PLAN.md](DATABASE_MIGRATION_PLAN.md).

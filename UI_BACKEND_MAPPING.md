@@ -184,3 +184,24 @@ Every repository call re-checks that the Supabase user is unchanged and verified
 `createAppRouter` mounts demo screens only when `activeSupabaseAuthProvider` is null (tests and legacy builds). In the production build the Supabase branch is always taken, so the demo data in `features/*/data/demo_*.dart` is not used by any production route.
 
 The one production dependency on demo code is `profilePhotoProvider` (`core/services/demo_state.dart:90`). It drives `CoupleAvatar` in the dashboard and profile sheet (AUD-023). `localeProvider` (same file) is legitimately used for the pre-login language choice. Firebase repositories (`auth_repository.dart`, `user_profile_repository.dart`, `couple_workspace_repository.dart`) remain for the legacy integration tests only (AUD-029).
+
+## Finance mapping after implementation — 1 December 2026 (local)
+
+| UI control | Controller / provider | Repository call | Supabase |
+| --- | --- | --- | --- |
+| Finance tabs Dashboard, Expenses, Debts, Analysis | `FinanceView` | — | — |
+| Month select (all tabs) | `financeOverviewProvider(month)` | `FinanceRepository.overview` | `rpc finance_overview` |
+| Target card pencil and allocation card pencils | `_PlanEditor` | `setPlan` | `rpc set_budget_plan` |
+| Expenses "+" / row tap | `openExpenseEditor`, `ExpenseEditor` | `saveExpense` (all, occurrence or following) | `rpc save_expense` |
+| Category "Ajouter" tile | `ExpenseEditor._addCategory` | `addCategory` / `categories` | `expense_categories` insert and select |
+| Expense trash | `deleteExpenseOccurrence` | `deleteExpense` | `rpc delete_expense` |
+| Debts introduction "Ne plus afficher" | `DebtsTab._hideIntro`, `debtsIntroHiddenProvider` | `hideIntro` / `introHidden` | `profiles.finance_debts_intro_hidden` |
+| Ledger rows | `financeLedgerProvider` | `ledger` | `rpc finance_debt_ledger` |
+| Ledger checkmark | `DebtsTab._toggle` | `settle` / `reverse` | `rpc record_settlement` / `reverse_settlement` |
+| New Balance form | `DebtsTab._addBalance` | `addBalance` | `rpc add_debt_balance` |
+| Month sheet: edit or delete a manual balance | `DebtMonthSheet` | `updateDebt` / `deleteDebt` | `finance_debts` update and delete |
+| Month sheet: payment form and reverse | `DebtMonthSheet` | `settle` / `reverse` | settlement RPCs |
+| Analysis charts | `FinanceSummary` (pure) | `overview` | `rpc finance_overview` |
+| Home Finance caption | `HouseholdHome` | `overview` | `rpc finance_overview` |
+| Calendar finance activities | `CalendarView` | `occurrences` | `rpc finance_occurrences` |
+| Live refresh | `householdRealtimeProvider` | — | Broadcast on `household:<id>`: finance table events, `membership`, `workspace` |

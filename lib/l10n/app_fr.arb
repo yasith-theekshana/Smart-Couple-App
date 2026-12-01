@@ -506,5 +506,6 @@
   "financeCategoryExists": "Cette catégorie existe déjà.",
   "financeCredit": "Les paiements dépassent la dette : {payee} rend {amount} à {payer}.",
   "financeUtilization": "Utilisé",
-  "financeRemaining": "Restant"
+  "financeRemaining": "Restant",
+  "financeOwesTo": "{debtor} doit à {creditor}"
 }

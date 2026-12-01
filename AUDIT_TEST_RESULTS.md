@@ -149,3 +149,39 @@ The scratch widget process did not exit after the assertions printed (a pending 
 ## 8. Supporting evidence locations
 
 Session scratchpad (outside the repository): `harness/results/*.log` (migration, suite, probe and concurrency logs), `audit_tests/results.txt` (widget reproductions), `dst_week.py` (DST simulation), `refsite/bundle.js` (reference bundle used for the feature inventory).
+
+## Finance implementation verification — 1 December 2026 (disposable environments)
+
+| Check | Result |
+| --- | --- |
+| `flutter analyze --no-pub` | No issues |
+| `flutter test --no-pub` | **57 / 57 passed** (31 existing + 26 new) |
+| `git diff --check` | Clean |
+| SQL suites, minimal harness (PostgreSQL 17.12 with stubs) | All 13 migrations applied. `database_foundation`, `workspace_settings` (updated for the fixed currency), `household_modules`, `relationship_articles`, `workspace_departure` and `finance` passed. |
+| SQL suites, native Supabase image (real roles, `auth` from Auth 2.198, `realtime` from Realtime 2.177) | Same 13 migrations applied. Same 6 suites passed. |
+| `concurrent_memberships.py` | Passed (harness and native image) |
+| `finance_concurrency.py` | Passed: competing settlements (one recorded, overpayment rejected), duplicate settlement request recorded once, concurrent budget edits leave one row |
+| `finance_rest.mjs` (Data API, Auth, private Realtime WebSocket through the local gateway) | **44 checks passed**: invitation join, inherited and fixed currency, plan carry-forward, shared idempotent expense, member validation, categories, automatic and manual debts, overpayment `23514`, settlement and reversal, individual intro preference, outsider and anonymous denial, direct-write denial, departure. Membership, budget, expense, category, debt and settlement Broadcast events were each delivered to the other partner. |
+| `household_rest.py`, `partner_invitations.py`, `account_deletion.py` | **Not run.** They need the Python `websockets` package, which is not installed in WSL; installing it would be a new dependency. `finance_rest.mjs` covers the same Realtime path without dependencies. |
+| Android debug build (local-stack config) | Built, installed and launched on `emulator-5554` |
+| Android flows on the local stack (disposable Alex/Sam accounts) | See below |
+
+Android checks that passed on the local stack:
+- password sign-in;
+- dashboard with real names and 2/2 members;
+- target and two allocations saved and shown as recurring;
+- partner writes over REST appearing live in the owner's Expenses tab (shared 60 / 40 transaction, and monthly rent anchored on the 31st);
+- expense created through the two-step sheet with the equal-split preview "Sam doit 50,00 EUR à Alex";
+- Debts introduction hidden permanently, persisting after an app restart;
+- ledger net 540 € with manual and automatic sources;
+- partial payment of 140 €, then the remaining 400 € (month shown as settled), then a reversal back to 400 € with the history kept;
+- Analysis: 4 400 € saved, 24 %, savings 2 840 / 1 560, categories;
+- Calendar showing the 1 December items and the 31 December rent;
+- English selected in the profile sheet, persisting after restart, with user-entered names left untranslated.
+
+Not verified:
+- Production: no deployment and no production writes.
+- Fresh-inbox email flows (AUD-001).
+- Daylight-saving behaviour on a device set to a DST time zone.
+- Reinstall followed by login (language), which is covered only through the server-stored `preferred_language`.
+- Two physical devices at once: the partner was driven over the Data API.

@@ -619,3 +619,32 @@ Each entry lists: module, location, expected, actual, reproduction, root cause, 
 7. Owner decision on whether articles, departure and account deletion ship (AUD-009). Google Play requires in-app account deletion for apps with accounts, so `delete-account` must be deployed before a Play release.
 
 The core household backend (schema, RLS, RPCs, Broadcast) is in a releasable state, subject to those verifications.
+
+## Resolution status — 1 December 2026, Finance implementation (local branch, not deployed)
+
+The audit findings above are kept as recorded. This table records what changed afterwards on `ui/original-restoration` (commits `3393372`, `cd9ec52` and the Android verification commit that follows them). "Fixed locally" means implemented and verified in disposable environments only. Production is unchanged.
+
+| Issue | Status | Evidence |
+| --- | --- | --- |
+| AUD-001 email confirmation return | **Open — blocked** | Needs a fresh inbox. The authentication configuration was not changed. |
+| AUD-002 Tasks week drift across daylight saving | **Fixed locally** | Uses calendar-date arithmetic (`addCalendarDays`, `mondayOf`). The unit test checks 110 consecutive Monday-to-Sunday weeks and the 2026 Paris change dates. This machine's time zone has no daylight saving, so the original drift cannot be reproduced live here. |
+| AUD-003 Analysis chart overflow | **Fixed locally** | Bars scale to the larger value. A widget test at 2.5 × the budget shows no overflow. Android Analysis checked. |
+| AUD-004 quick add clears on failure | **Fixed locally** | `mutate` returns success. A widget regression test confirms the typed item is kept. |
+| AUD-005 membership Realtime | **Fixed locally** | Migration `20261201000200` plus client handling. `finance_rest.mjs` confirms the owner receives `membership` events when the partner joins and leaves. |
+| AUD-006 official URLs | Open (owner input) | — |
+| AUD-007 custom categories not persisted | **Fixed locally** | `expense_categories`, shared by both partners and unique ignoring case. Verified by the REST suite and Android. |
+| AUD-008 no production household write tests | **Partially addressed** | Added 19 model tests, 6 Finance widget tests, the Shopping regression test, `finance.sql`, `finance_concurrency.py` and `finance_rest.mjs`. Payload tests for the Shopping, Tasks and Calendar editors are still missing. |
+| AUD-009 undeployed features | Open (approval) | Now also covers the three Finance migrations. |
+| AUD-010 budget editing gaps | **Fixed locally (mostly)** | Target and allocation editors offer "every month" or "this month only". Explicit plan deletion is not offered; zero or a one-month value covers it. |
+| AUD-011 generic constraint errors | **Partially addressed** | Finance maps duplicate, overpayment, access-denied, network and invalid-value errors to specific messages. Other household editors still show the generic message. |
+| AUD-012 arbitrary primary currency | **Fixed locally** | The workspace currency is fixed. Other currencies are listed separately. |
+| AUD-013 status % hides direction | **Fixed locally** | Status shows utilization (green up to 100 %, red above). Savings can be negative and is then shown in red. |
+| AUD-014 unknown payers excluded | **Partially addressed** | Payments by former members appear in the expense row details and in the household total. The per-member charts cover current members only. |
+| AUD-015 – AUD-035 | Unchanged | Not part of the approved Finance scope, except AUD-025 below. |
+| AUD-025 broad invalidation | Unchanged, slightly broader | Finance events also invalidate the four Finance providers. |
+
+New observations during this phase:
+
+- **P3 — currency format.** `currencyText` shows the ISO code ("600,00 EUR") where the reference shows "€". This existing helper is used across the app. The large dashboard amounts already use the symbol. The difference was left unchanged to avoid altering other screens.
+- **P3 — shares follow the seats at save time.** Responsibility shares are stored against the members at the time of saving. If a partner leaves and a new partner joins, older shares that refer to the departed member are left out of the new pair's automatic debts.
+- **Release gate.** The app build on this branch requires the three Finance migrations. Against the current production schema, Finance shows its load-error state.

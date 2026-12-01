@@ -480,9 +480,9 @@ class _LedgerTable extends StatelessWidget {
   final ValueChanged<DebtMonth> onOpen;
   final ValueChanged<DebtMonth>? onToggle;
 
-  static const _monthWidth = 104.0;
-  static const _amountWidth = 112.0;
-  static const _settleWidth = 72.0;
+  static const _monthWidth = 84.0;
+  static const _amountWidth = 86.0;
+  static const _settleWidth = 56.0;
 
   @override
   Widget build(BuildContext context) {
@@ -820,13 +820,10 @@ class _DebtMonthSheetState extends ConsumerState<DebtMonthSheet> {
         child: Material(
           type: MaterialType.transparency,
           child: FinanceField(
-            label: s
-                .financeOwesAmount(
-                  memberName(s, debt.debtor, widget.people),
-                  memberName(s, debt.creditor, widget.people),
-                  '',
-                )
-                .trim(),
+            label: s.financeOwesTo(
+              memberName(s, debt.debtor, widget.people),
+              memberName(s, debt.creditor, widget.people),
+            ),
             controller: controller,
             number: true,
             maxLength: 12,
@@ -911,7 +908,7 @@ class _DebtMonthSheetState extends ConsumerState<DebtMonthSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AppLabel(
-                  s.financeOwesAmount(name(debtor), name(creditor), '').trim(),
+                  s.financeOwesTo(name(debtor), name(creditor)),
                   size: 10,
                 ),
                 const SizedBox(height: 4),

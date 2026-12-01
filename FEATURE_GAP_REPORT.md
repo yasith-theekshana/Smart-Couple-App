@@ -160,3 +160,27 @@ The ordered plan is in [BACKEND_COMPLETION_PLAN.md](BACKEND_COMPLETION_PLAN.md).
 3. Finish live verification (auth links, two-partner Android).
 4. Deploy `0800`, `0900` and `delete-account` with approval.
 5. Build the missing features in priority order: debts/balances → income and savings → recurring payments → shopping lists, history and prices → persisted categories → recurring tasks and zones → avatar → special dates.
+
+## Finance status after implementation — 1 December 2026
+
+The classifications below are for the local branch. None of these features is deployed to production.
+
+| Feature | Classification |
+| --- | --- |
+| Fixed workspace currency (creation choice, partner inherits, backend enforcement) | Implemented and verified locally |
+| Individual language preference (FR default, EN) | Implemented and verified locally (restart persistence on Android; server-stored per user) |
+| Target budget and partner allocations, recurring defaults, history | Implemented and verified locally |
+| Shared expenses with per-partner payments (atomic, idempotent) | Implemented and verified locally |
+| Persistent custom categories | Implemented and verified locally |
+| Monthly recurrence across years, month end, leap years, exceptions (this month / following / whole series) | Implemented and verified locally (SQL suite, model tests). Single-occurrence and following edits were tested through RPCs only, not on Android. |
+| Responsibility splits (none, equal, percentage, amounts, one partner) | Implemented and verified locally |
+| Debts tab: introduction, ledger, New Balance form, net calculation | Implemented and verified locally |
+| Manual debts: create, edit amount, delete | Create verified on the REST stack and in a widget test; edit and delete implemented, not exercised on Android |
+| Automatic expense-based debts | Implemented and verified locally |
+| Partial and full settlement, history, reversal, overpayment rejection, concurrency | Implemented and verified locally |
+| Finance Analysis (real calculations, savings chart, AUD-003) | Implemented and verified locally |
+| Home Finance caption | Implemented and verified locally |
+| Calendar one-time and recurring occurrences | Implemented and verified locally |
+| Realtime for finance tables and membership (AUD-005) | Implemented and verified locally |
+| Production deployment of all of the above | Pending approval |
+| Debts across partner changes (shares stored against the former seat) | Known limitation |

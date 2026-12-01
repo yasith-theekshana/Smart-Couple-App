@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,7 +40,10 @@ class _SupabaseStartupState extends State<_SupabaseStartup> {
   static bool get _hasConfiguration {
     final uri = Uri.tryParse(_url);
     return uri != null &&
-        uri.scheme == 'https' &&
+        (uri.scheme == 'https' ||
+            // Debug builds may use a disposable local stack through the
+            // emulator's host alias (cleartext is allowed only for it).
+            (kDebugMode && uri.scheme == 'http' && uri.host == '10.0.2.2')) &&
         uri.host.isNotEmpty &&
         uri.userInfo.isEmpty &&
         (uri.path.isEmpty || uri.path == '/') &&

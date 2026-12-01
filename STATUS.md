@@ -365,3 +365,59 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 - **Not yet verified.** Android build and launch with these changes, the REST and Realtime WebSocket path, and live two-partner synchronization.
 - **Deployment.** None.
 - **Next step.** Android debug build and emulator check, then attempt a native disposable Supabase stack for the REST, Realtime and Android end-to-end checks.
+
+### 2026-12-01 19:15 SLST — Finance implementation, Phases M–O: disposable Supabase stack, REST/Realtime, Android verification and documentation
+
+- **Objective.** Verify the Finance implementation against a real Supabase API and Realtime (not only PostgreSQL), and on Android with the restored forms. Then update all project reports.
+- **Branch.** `ui/original-restoration`, parent `cd9ec52`.
+- **Files created.**
+  - `supabase/verification/finance_rest.mjs`: Node 22, no dependencies; Data API, Auth and the private Realtime WebSocket.
+  - Local evidence, not committed: screenshots `build/finance-verification/00`–`19`.
+  - Scratch tooling outside the repository: native stack launcher, gateway and emulator driver.
+- **Files modified.**
+  - `lib/main.dart`: debug builds may use `http://10.0.2.2` for a disposable local stack. Release builds still require https. The debug network-security config already limits cleartext to that host.
+  - `lib/features/household/finance_debts.dart`: ledger columns narrowed so the settlement checkmark is visible at phone width; new `financeOwesTo` label fixes the French "doit  à" double space.
+  - `lib/l10n/app_en.arb` and `app_fr.arb`.
+  - Documentation: FULL_PROJECT_AUDIT.md (resolution table), UI_BACKEND_MAPPING.md, FEATURE_GAP_REPORT.md, AUDIT_TEST_RESULTS.md, BACKEND_COMPLETION_PLAN.md, FINANCE_ARCHITECTURE.md, DATABASE_MIGRATION_PLAN.md (rollout plan), UI_PRESERVATION_REPORT.md and PROJECT_REQUIREMENTS.md. Existing text was kept; new dated sections were appended.
+- **Disposable stack.** Launched without the Supabase CLI or Docker, from the cached native services:
+  - Supabase PostgreSQL 17.12 image with its own init migrations;
+  - Auth 2.198, PostgREST 16.6 and Realtime 2.177 (self-hosted tenant);
+  - a dependency-free Node gateway on :54321 that maps the local demo publishable key to the anon JWT.
+
+  All 13 migrations applied in order as `postgres`. No production project, paid service or new dependency was used.
+- **Results.**
+  - `flutter analyze`: no issues. `flutter test`: 57/57. `git diff --check`: clean.
+  - All six SQL suites, `concurrent_memberships.py` and `finance_concurrency.py` passed on the native image as well as the harness.
+  - `finance_rest.mjs`: 44/44 checks passed, including Broadcast delivery to the other partner for membership, budget, expense, category, debt and settlement events.
+  - Android (`emulator-5554`, debug APK on the local stack, disposable Alex/Sam accounts):
+    - sign-in and restored session after restart;
+    - recurring target and allocations;
+    - the partner's REST writes appearing live;
+    - expense via the two-step sheet with the equal-split preview;
+    - Debts introduction hidden permanently;
+    - ledger, then partial, full and reversed settlement;
+    - Analysis and the savings chart;
+    - recurring rent in the Calendar on the 31st;
+    - the Home caption;
+    - English persisting after restart.
+  - The two UI issues found on the device were fixed and re-verified.
+- **Not run or blocked.**
+  - `household_rest.py`, `partner_invitations.py` and `account_deletion.py` need the Python `websockets` package, which is not installed; installing it would be a new dependency.
+  - Fresh-inbox email (AUD-001).
+  - Daylight-saving time zone on a device.
+  - Two physical devices at once.
+  - Production read-only currency inventory: no authorized database session.
+- **Known issues.**
+  - Amounts use the ISO code ("EUR"), because the existing `currencyText` helper predates this work.
+  - Responsibility shares are tied to the seats at save time.
+  - The app build on this branch requires the new migrations before any release.
+- **Deployment.** None. Production remains at `20261129000700`.
+- **Environment state.** The emulator now has the local-stack debug build installed. The production session is stored under a different key and is untouched. Reinstall a production-config build after the migrations are approved and deployed. The disposable stack is stopped and deleted at the end of this session.
+- **Remaining work.**
+  - Owner approval and the production rollout in DATABASE_MIGRATION_PLAN.md.
+  - Decision on deploying `0800` and `0900` together with the Finance migrations.
+  - Production read-only currency inventory.
+  - Fresh-inbox email verification.
+  - Optional: install Python `websockets` to re-run the older REST suites.
+  - Payload tests for the Shopping, Tasks and Calendar editors (AUD-008).
+- **Recommended next step.** Owner review of the Finance UI on the local-stack build. Then run the read-only currency inventory and approve the migration rollout.
