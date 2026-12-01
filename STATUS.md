@@ -639,3 +639,17 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   - **Bug found and fixed on device.** A new list was briefly treated as "deleted elsewhere" before the list refresh arrived, so the screen stayed on the main list.
   - The stack was removed. Screenshots: `build/finance-integration-fix/s01`–`s07`.
 - **Deployment.** Not deployed. **The production app must not ship this build until `20261202000000` is live.** Without it, list loading returns `PGRST205` and adding an item fails because `list_id` and `price_minor` are missing. Pending owner approval.
+
+### 2026-12-02 01:01 SLST — Shopping lists migration deployed to production and verified
+
+- **Approval.** The owner explicitly approved deploying `20261202000000_shopping_lists.sql`.
+- **Backup.** CLI-generated `pg_dump` 17.12 through the IPv4 pooler: `schema.sql` (114 KB) and `data.sql` (26 KB) in `E:/Personal project/Smart Couple mobile app/db-backups/2026-12-02-pre-shopping-lists/`, outside the repository. pg_dump warned about the `expenses` self-reference (`source_expense_id`); restoring would need `--disable-triggers`.
+- **Procedure.** `0800` and `0900` were held aside. `db push --remote --dry-run` listed only `20261202000000_shopping_lists.sql`, and `db push --remote --yes` applied it. The held files were restored immediately; the working tree was clean.
+- **Checks.**
+  - Migration history ends at `20261202000000`.
+  - Anonymous `shopping_lists` and `shopping_items(list_id, price_minor)` requests return `401 42501`.
+  - RLS is on with 4 policies; `anon` has no select and `authenticated` has select.
+  - The `broadcast_shopping_lists` and `touch_shopping_lists` triggers exist.
+  - The one existing item (`SCQA1129Shopping`) is on the main list with price 0 and is otherwise unchanged.
+- **Android (production build, view only).** Shopping shows Main Shopping List; Total 1, To Buy 1, Est. Budget 0.00 Rs; Create list, History and Delete; the list chip; Qty, Unit and Est. Price (Rs); and the item "1 • 0.00 Rs". No errors in logcat. Screenshot: `build/finance-integration-fix/p10-shopping-prod.png`. No production record was created or changed.
+- **Pending.** `0800` and `0900` (need `db push --include-all` when approved). Nothing pushed to Git.
