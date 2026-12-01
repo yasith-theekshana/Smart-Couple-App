@@ -16,17 +16,27 @@ do $$
 declare
   workspace uuid := current_setting('smartcouple.test_workspace')::uuid;
 begin
-  perform public.update_couple_settings(workspace, '  Edited  ', 'GBP');
+  perform public.update_couple_settings(workspace, '  Edited  ', 'EUR');
   if not exists (select 1 from public.couples where id = workspace
-    and name = 'Edited' and currency = 'GBP'
+    and name = 'Edited' and currency = 'EUR'
     and created_by = auth.uid() and updated_at >= created_at) then
     raise exception 'Verified owner failed to update permitted fields';
   end if;
+  -- Since 20261201000000 the workspace currency is fixed at creation.
+  begin
+    perform public.update_couple_settings(workspace, 'Renamed', 'GBP');
+    raise exception 'Workspace currency changed';
+  exception when invalid_parameter_value then null;
+  end;
   begin
     perform public.update_couple_settings(workspace, 'Edited', 'XYZ');
     raise exception 'Invalid currency accepted';
-  exception when check_violation then null;
+  exception when invalid_parameter_value then null;
   end;
+  if not exists (select 1 from public.couples where id = workspace
+    and name = 'Edited' and currency = 'EUR') then
+    raise exception 'Rejected currency change altered the workspace';
+  end if;
   begin
     update public.couples set name = 'Direct write' where id = workspace;
     raise exception 'Direct table write accepted';

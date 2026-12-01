@@ -267,3 +267,57 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 - **Database and deployment.** No schema change, production data write or deployment in this update. Backend currency enforcement and the read-only inventory of production currency combinations remain pending. The inventory is needed for decisions affecting historical production records. Local development can continue independently with disposable data.
 - **Files.** Modified `STATUS.md`. The emulator capture is a local artifact under `build/`. No application source was changed in this update.
 - **Next step.** Continue with the local Finance schema and ledger, then implement and exercise the Debts tab against a disposable Supabase environment. Review historical currency handling separately once the production read-only inventory is available.
+
+### 2026-12-01 18:15 SLST — Finance implementation, Phase A: baseline and checkpoint
+
+- **Phase and objective.** Continue the approved Finance scope from the Codex handover. Re-read STATUS.md in full, PROJECT_REQUIREMENTS.md, the audit reports, FINANCE_ARCHITECTURE.md, DATABASE_MIGRATION_PLAN.md, UI_PRESERVATION_REPORT.md and the reference `MobileFinances.tsx`. Verify the baseline before implementation.
+- **Branch and commits.** `ui/original-restoration`. The uncommitted 18:06 STATUS entry was committed unchanged as `9fd61d9`. New recovery checkpoint: `checkpoint/pre-finance-implementation` at `9fd61d9`. Earlier checkpoints are unchanged.
+- **Verified baseline.** `flutter analyze --no-pub`: no issues. `flutter test --no-pub`: 31 of 31 passed. `git diff --check`: clean. The Codex currency and language changes in `7a2cb5c` match their STATUS description: the workspace creation selector is kept, the Supabase settings selector is hidden, editors use the row or workspace currency, Analysis uses the workspace currency, and registration links to `/language`.
+- **Documentation finding.** The 18:06 entry contains the typo "Real18:06 integrations" where "Realtime integrations" was intended. It is left unchanged because history is append-only.
+- **Environment.**
+  - `emulator-5554` is connected through the Android SDK `adb`.
+  - WSL has no Supabase CLI or Docker. The CLI 3.4.0 binary used for earlier native stacks is no longer present.
+  - The native service cache is present: PostgreSQL 17.12, PostgREST 16.6, Auth 2.198, Realtime 2.177 and Edge Runtime.
+  - The disposable PostgreSQL harness from the 1 December audit is reused for SQL and concurrency verification.
+  - REST, Realtime-over-WebSocket and HTTP suites still need the CLI or a manually orchestrated native stack.
+- **Database and deployment.** None.
+- **Next step.** Phase B: forward-only Finance migrations, with currency enforcement verified on the disposable database.
+### 2026-12-01 19:05 SLST — Finance implementation, Phase B: database foundation (local, disposable verification)
+
+- **Objective.** Forward-only schema and secure RPCs for:
+  - workspace currency enforcement;
+  - recurring budget and allocation plans;
+  - atomic shared expense payments;
+  - responsibility splits;
+  - year-aware monthly recurrence with exceptions;
+  - persistent categories;
+  - manual and automatic debts;
+  - settlements with reversals;
+  - membership Realtime.
+- **Branch.** `ui/original-restoration`, parent `9fd61d9`.
+- **Files created.**
+  - `supabase/migrations/20261201000000_finance_foundation.sql`
+  - `supabase/migrations/20261201000100_finance_debts.sql`
+  - `supabase/migrations/20261201000200_membership_realtime.sql`
+  - `supabase/verification/finance.sql`
+  - `supabase/verification/finance_concurrency.py`
+- **Files modified.** `supabase/verification/workspace_settings.sql`. It now asserts that the workspace currency is fixed, the approved behaviour change: a currency change or an invalid currency raises `22023`, and the rename still works. Deployed migrations `20261129000000`–`0900` are untouched.
+- **Database changes (local only).**
+  - **Currency.** `update_couple_settings` keeps the same signature but rejects any currency change. A trigger requires the workspace currency on new `expenses`, `household_budgets`, `finance_debts` and `finance_settlements` rows, and stored currencies cannot change.
+  - **Budget plans.** `household_budgets` gains `scope`, `member_id`, `recurring` and `updated_by`. Amounts may now be zero. Partial unique indexes replace the old unique key. Existing rows stay month-only household targets. `set_budget_plan` upserts under a workspace row lock.
+  - **Expenses.** `expenses` gains `responsibility`, `recurrence`, `recurrence_until`, `source_expense_id`, `source_month` and `updated_by`.
+  - **New tables.** `expense_payments`, `expense_shares`, `expense_skips`, `expense_categories`, `finance_debts` and `finance_settlements`. Each has member RLS, read-only grants except categories and manual-debt corrections, Broadcast triggers and the workspace-currency trigger. `profiles.finance_debts_intro_hidden` stores the per-user preference.
+  - **Expense RPCs.** `save_expense` (all, occurrence or following), `delete_expense`, `finance_overview` and `finance_occurrences`.
+  - **Debt RPCs.** `finance_debt_ledger`, `add_debt_balance`, `record_settlement` (overpayment check, idempotent identifier, workspace lock) and `reverse_settlement` (explicit reversal, unique per settlement).
+  - **Automatic debts.** These are derived from payments minus shares per occurrence and never stored, so expense edits update them and duplicates cannot occur.
+  - **Membership events.** `couple_members`, `couples` and profile renames broadcast `membership` and `workspace` events on the existing private topic.
+- **Bug found and fixed during verification.** The first version of the audit trigger stamped `updated_by` during the account-deletion `on delete set null` cascade, which broke `workspace_departure.sql`. Nested referential updates now keep audit fields.
+- **Verification.** Disposable PostgreSQL 17.12 in WSL, using cached Supabase binaries with minimal `auth` and `realtime` stubs.
+  - All 13 migrations applied in order.
+  - `database_foundation.sql`, `workspace_settings.sql`, `household_modules.sql`, `relationship_articles.sql`, `workspace_departure.sql` and the new `finance.sql` passed.
+  - `concurrent_memberships.py` passed.
+  - `finance_concurrency.py` passed: two 60.00 settlements raced against a 100.00 debt, leaving one recorded and the other rejected; a duplicate settlement request was recorded once; concurrent budget edits left one row.
+  - The disposable database was removed.
+- **Not verified.** PostgREST, Auth and Realtime WebSocket behaviour. The SQL stubs do not prove the Data API or socket delivery.
+- **Deployment.** None. Production remains at `20261129000700`. Deploying these migrations with `db push` would also push the undeployed `0800` and `0900` unless the owner decides otherwise.
+- **Next step.** Flutter data layer and Finance UI on the existing design system.
