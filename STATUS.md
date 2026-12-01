@@ -694,3 +694,19 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   - `flutter analyze`: no issues. `flutter test`: 72/72. `git diff --check`: clean.
   - Production build on `emulator-5554`, view only: the dropdown listed Main Shopping List, list2 and Weekend party. Selecting Weekend party showed its 2 items and 100.00 Rs. The rename dialog opened prefilled and was cancelled. No errors in logcat.
   - **No production record was changed.** Saving a rename was not run on the live data; renaming is covered by the `shopping_lists.sql` suite.
+
+### 2026-12-02 01:55 SLST — Calendar: add menu with event or expense (owner request)
+
+- **Branch.** `new/uii`, parent `d001d9c`. No database change.
+- **Change.** Calendar's gold + button opens a menu with two options:
+  - **New Event** opens the existing calendar event form, unchanged.
+  - **Add expense** switches to the Finance tab and opens its **Expenses** sub-tab on the month of the day selected in Calendar.
+- **Mechanism.** `financeTabRequestProvider` (Riverpod `Notifier`) carries `(tab, month)`. `FinanceView` listens with `listenManual(fireImmediately: true)`, so a request made before Finance was first opened also applies, and clears the request after applying it. Calendar calls `context.go('/finance')`. `_FinanceTab` became the public `FinanceTab`; the private `_FinanceTabs` widget is unchanged.
+- **Files.** `calendar_view.dart` (`_AddMenu`, `_openExpenses`), `finance_view.dart` (request provider and listener), `app_en.arb` and `app_fr.arb` (`calendarAddExpense`: "Add expense" / "Ajouter une dépense"), and `test/finance_view_test.dart` (new test: a request switches Dashboard to Expenses on March).
+- **Verification.**
+  - `flutter analyze`: no issues. `flutter test`: 73/73. `git diff --check`: clean.
+  - Production build on `emulator-5554`, view only:
+    - + showed New Event and Add expense.
+    - Add expense opened Finance on Expenses for December, both before Finance had been opened and after Finance had been left on Dashboard.
+    - New Event opened the usual event form, which was cancelled.
+  - No errors in logcat. Screenshots: `build/finance-integration-fix/c01`–`c03`. No production record was created or changed.

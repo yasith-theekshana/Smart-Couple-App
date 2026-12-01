@@ -15,7 +15,27 @@ import 'household_actions.dart';
 import 'household_data.dart';
 import 'record_editor.dart';
 
-enum _FinanceTab { dashboard, expenses, debts, analysis }
+enum FinanceTab { dashboard, expenses, debts, analysis }
+
+/// A request from another screen to open a Finance sub-tab, optionally on a
+/// month. Calendar's "Add expense" opens Expenses on the month it shows.
+typedef FinanceTabRequest = ({FinanceTab tab, DateTime? month});
+
+class FinanceTabRequests extends Notifier<FinanceTabRequest?> {
+  @override
+  FinanceTabRequest? build() => null;
+
+  void open(FinanceTab tab, {DateTime? month}) =>
+      state = (tab: tab, month: month);
+
+  /// Cleared once applied, so the same request can be made again.
+  void consume() => state = null;
+}
+
+final financeTabRequestProvider =
+    NotifierProvider<FinanceTabRequests, FinanceTabRequest?>(
+      FinanceTabRequests.new,
+    );
 
 /// Production finance module in the original layout: the tab strip, the
 /// target budget and allocation cards, the transaction table, the debts
@@ -29,11 +49,35 @@ class FinanceView extends ConsumerStatefulWidget {
 }
 
 class _FinanceViewState extends ConsumerState<FinanceView> {
-  _FinanceTab _tab = _FinanceTab.dashboard;
+  FinanceTab _tab = FinanceTab.dashboard;
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   bool _byName = false;
 
   void _setMonth(DateTime month) => setState(() => _month = monthOf(month));
+
+  bool _initialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Also applies a request made before Finance was first opened.
+    ref.listenManual<FinanceTabRequest?>(financeTabRequestProvider, (
+      _,
+      request,
+    ) {
+      if (request == null) return;
+      void apply() {
+        _tab = request.tab;
+        if (request.month case final month?) _month = monthOf(month);
+      }
+
+      _initialized ? setState(apply) : apply();
+      Future.microtask(() {
+        if (mounted) ref.read(financeTabRequestProvider.notifier).consume();
+      });
+    }, fireImmediately: true);
+    _initialized = true;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,25 +114,20 @@ class _FinanceViewState extends ConsumerState<FinanceView> {
             trigger: _tab,
             offset: 20,
             child: switch (_tab) {
-              _FinanceTab.dashboard => _dashboard(
+              FinanceTab.dashboard => _dashboard(
                 state,
                 overview,
                 people,
                 locale,
               ),
-              _FinanceTab.expenses => _expensesTab(
+              FinanceTab.expenses => _expensesTab(
                 state,
                 overview,
                 people,
                 locale,
               ),
-              _FinanceTab.debts => DebtsTab(people: people),
-              _FinanceTab.analysis => _analysis(
-                state,
-                overview,
-                people,
-                locale,
-              ),
+              FinanceTab.debts => DebtsTab(people: people),
+              FinanceTab.analysis => _analysis(state, overview, people, locale),
             },
           ),
         ],
@@ -602,17 +641,17 @@ List<(String, double, Color)> _scaledBars(List<(String, int, Color)> values) {
 
 class _FinanceTabs extends StatelessWidget {
   const _FinanceTabs({required this.selected, required this.onSelect});
-  final _FinanceTab selected;
-  final ValueChanged<_FinanceTab> onSelect;
+  final FinanceTab selected;
+  final ValueChanged<FinanceTab> onSelect;
 
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
     final tabs = [
-      (_FinanceTab.dashboard, s.financeDashboard),
-      (_FinanceTab.expenses, s.financeExpenses),
-      (_FinanceTab.debts, s.financeDebts),
-      (_FinanceTab.analysis, s.financeAnalysis),
+      (FinanceTab.dashboard, s.financeDashboard),
+      (FinanceTab.expenses, s.financeExpenses),
+      (FinanceTab.debts, s.financeDebts),
+      (FinanceTab.analysis, s.financeAnalysis),
     ];
     // `flex justify-between overflow-x-auto`: spread across the width, and
     // scroll horizontally when the labels do not fit.

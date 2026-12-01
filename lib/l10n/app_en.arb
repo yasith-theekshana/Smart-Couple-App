@@ -458,6 +458,7 @@
   "calendarChore": "Chore",
   "calendarSpecial": "Special",
   "calendarNewEvent": "New Event",
+  "calendarAddExpense": "Add expense",
   "calendarEditEvent": "Edit Event",
   "financeDebts": "Debts",
   "financeTargetBudget": "Target budget",

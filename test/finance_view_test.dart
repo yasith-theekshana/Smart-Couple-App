@@ -349,4 +349,17 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('A request from Calendar opens Expenses on that month', (
+    tester,
+  ) async {
+    await _pump(tester);
+    expect(find.text('Dinner out'), findsNothing); // Dashboard first.
+    ProviderScope.containerOf(tester.element(find.byType(FinanceView)))
+        .read(financeTabRequestProvider.notifier)
+        .open(FinanceTab.expenses, month: DateTime(2026, 3, 18));
+    await tester.pumpAndSettle();
+    expect(find.text('Dinner out'), findsOneWidget);
+    expect(find.text('MARCH'), findsOneWidget);
+  });
 }

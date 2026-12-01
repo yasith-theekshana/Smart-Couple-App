@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../core/widgets/design_system.dart';
 import 'expense_editor.dart';
 import 'finance_data.dart';
+import 'finance_view.dart' show FinanceTab, financeTabRequestProvider;
 import 'household_actions.dart';
 import 'household_data.dart';
 
@@ -127,6 +129,14 @@ class _CalendarViewState extends ConsumerState<CalendarView>
     ];
   }
 
+  /// Opens Finance on its Expenses tab, on the month shown here.
+  void _openExpenses() {
+    ref
+        .read(financeTabRequestProvider.notifier)
+        .open(FinanceTab.expenses, month: _day);
+    context.go('/finance');
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
@@ -162,28 +172,30 @@ class _CalendarViewState extends ConsumerState<CalendarView>
               children: [
                 AppHeader(
                   title: s.calendar,
-                  action: Tooltip(
-                    message: s.calendarNewEvent,
-                    child: Pressable(
-                      scale: 0.9,
-                      semanticLabel: s.calendarNewEvent,
-                      onTap: ready
-                          ? () => openEditor(HouseholdTable.calendar, day: _day)
-                          : null,
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.gold,
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: AppShadows.soft,
-                        ),
-                        alignment: Alignment.center,
-                        child: const FaIcon(
-                          FontAwesomeIcons.plus,
-                          size: 14,
-                          color: Colors.white,
-                        ),
+                  // Two choices: a calendar event (existing form) or an
+                  // expense, which opens Finance on its Expenses tab.
+                  action: _AddMenu(
+                    enabled: ready,
+                    onSelected: (choice) => switch (choice) {
+                      _AddChoice.event => openEditor(
+                        HouseholdTable.calendar,
+                        day: _day,
+                      ),
+                      _AddChoice.expense => _openExpenses(),
+                    },
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppColors.gold,
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: AppShadows.soft,
+                      ),
+                      alignment: Alignment.center,
+                      child: const FaIcon(
+                        FontAwesomeIcons.plus,
+                        size: 14,
+                        color: Colors.white,
                       ),
                     ),
                   ),
@@ -770,6 +782,65 @@ class _ActivityCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+enum _AddChoice { event, expense }
+
+/// The gold + button: a menu with "Add event" and "Add expense".
+class _AddMenu extends StatelessWidget {
+  const _AddMenu({
+    required this.enabled,
+    required this.onSelected,
+    required this.child,
+  });
+  final bool enabled;
+  final ValueChanged<_AddChoice> onSelected;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    PopupMenuItem<_AddChoice> item(
+      _AddChoice value,
+      FaIconData icon,
+      String label,
+    ) => PopupMenuItem(
+      value: value,
+      height: 48,
+      child: Row(
+        children: [
+          FaIcon(icon, size: 13, color: AppColors.gold),
+          const SizedBox(width: 12),
+          Text(
+            label,
+            style: AppTypography.body(12, AppColors.navy, FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+    return PopupMenuButton<_AddChoice>(
+      enabled: enabled,
+      tooltip: s.householdAdd,
+      padding: EdgeInsets.zero,
+      color: AppColors.paper,
+      elevation: 6,
+      position: PopupMenuPosition.under,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppColors.gray100),
+      ),
+      onSelected: onSelected,
+      itemBuilder: (_) => [
+        item(
+          _AddChoice.event,
+          FontAwesomeIcons.solidCalendarPlus,
+          s.calendarNewEvent,
+        ),
+        item(_AddChoice.expense, FontAwesomeIcons.wallet, s.calendarAddExpense),
+      ],
+      child: Opacity(opacity: enabled ? 1 : 0.5, child: child),
     );
   }
 }
