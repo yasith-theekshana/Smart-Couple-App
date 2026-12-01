@@ -95,3 +95,9 @@ Each depends only on deployed migrations (`0000`–`0700`). None references `080
 **Status.** Not deployed. Deployment requires explicit owner approval of Option A or B.
 
 **Deployed 1 December 2026, 23:50 SLST (Option B, owner-approved).** `20261201000000`, `0100` and `0200` are live on `rcloiccaojcbohrfcjxx` after a backup (schema and data dumps outside the repository), a clean currency inventory (single LKR workspace, no conflicts) and a dry run listing only those three files. Post-deployment probes, the catalog check and Android verification passed. `0800` and `0900` remain pending and need `db push --include-all` when approved.
+
+## Shopping lists migration (2 December 2026, awaiting approval)
+
+`20261202000000_shopping_lists.sql` adds `shopping_lists` and the `shopping_items.list_id` and `price_minor` columns. It is additive: existing items stay on the main list with price 0 and keep their category, and nothing is converted or deleted. It depends only on deployed migrations (`0000`, `0300`, `0500`). Verified on a production-equivalent disposable stack with all applicable suites plus the new `shopping_lists.sql`.
+
+Deployment order: if `0800` and `0900` are still held back, deploy it the same way as the Finance migrations (hold the two files aside, `db push --remote --dry-run` must list only this file, then push). After deployment, `shopping_lists` must answer `401 42501` to anonymous requests.

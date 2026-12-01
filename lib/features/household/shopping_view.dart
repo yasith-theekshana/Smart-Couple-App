@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../core/widgets/design_system.dart';
+import 'finance_widgets.dart' show currencySymbol, tableAmount;
 import 'household_actions.dart';
 import 'household_data.dart';
 
@@ -19,19 +20,27 @@ class ShoppingView extends ConsumerStatefulWidget {
   ConsumerState<ShoppingView> createState() => _ShoppingViewState();
 }
 
+/// Estimated cost of an item: unit price × quantity, in minor units.
+int shoppingLineMinor(HouseholdRow row) =>
+    (((row['price_minor'] as num?) ?? 0) * ((row['quantity'] as num?) ?? 1))
+        .round();
+
 class _ShoppingViewState extends ConsumerState<ShoppingView>
     with HouseholdActions {
   static const _query = (table: HouseholdTable.shopping, month: null);
   final _name = TextEditingController();
   final _quantity = TextEditingController(text: '1');
-  final _category = TextEditingController();
+  final _price = TextEditingController();
   String _unit = 'u';
+
+  /// Selected list; null is the main list (items without a named list).
+  String? _listId;
 
   @override
   void dispose() {
     _name.dispose();
     _quantity.dispose();
-    _category.dispose();
+    _price.dispose();
     super.dispose();
   }
 
@@ -39,10 +48,13 @@ class _ShoppingViewState extends ConsumerState<ShoppingView>
   Future<void> _add() async {
     final title = _name.text.trim();
     final quantity = num.tryParse(_quantity.text.trim().replaceAll(',', '.'));
-    final category = _category.text.trim();
+    final priceText = _price.text.trim();
+    final price = priceText.isEmpty
+        ? 0
+        : amountInMinorUnits(priceText, allowZero: true);
     if (title.isEmpty ||
         title.runes.length > 100 ||
-        category.runes.length > 60 ||
+        price == null ||
         quantity == null ||
         !quantity.isFinite ||
         quantity <= 0 ||
@@ -53,12 +65,14 @@ class _ShoppingViewState extends ConsumerState<ShoppingView>
       return;
     }
     FocusScope.of(context).unfocus();
+    final listId = _listId;
     final saved = await mutate(
       (repository, scope) => repository.save(scope, HouseholdTable.shopping, {
         'title': title,
         'quantity': quantity,
         'unit': _unit,
-        'category': category,
+        'price_minor': price,
+        'list_id': listId,
         'notes': '',
       }),
     );
@@ -66,8 +80,76 @@ class _ShoppingViewState extends ConsumerState<ShoppingView>
     if (saved && mounted) {
       _name.clear();
       _quantity.text = '1';
-      _category.clear();
+      _price.clear();
       setState(() {});
+    }
+  }
+
+  Future<void> _createList(List<ShoppingList> lists) async {
+    final s = context.strings;
+    final name = await showAppDialog<String>(
+      context: context,
+      builder: (_) => _ListNameDialog(
+        existing: {for (final list in lists) list.name.trim().toLowerCase()},
+      ),
+    );
+    if (name == null || !mounted) return;
+    String? created;
+    final saved = await mutate((repository, scope) async {
+      created = await repository.createShoppingList(scope, name);
+    });
+    if (!mounted) return;
+    ref.invalidate(shoppingListsProvider);
+    if (saved && created != null) {
+      setState(() => _listId = created);
+    } else if (!saved) {
+      // The name may have been taken by the partner meanwhile.
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.shoppingListExists)));
+    }
+  }
+
+  Future<void> _deleteList(String? id, String name) async {
+    final s = context.strings;
+    final confirmed = await confirmAction(
+      id == null
+          ? s.shoppingDeleteMainConfirm
+          : s.shoppingDeleteListConfirm(name),
+    );
+    if (!confirmed || !mounted) return;
+    final deleted = await mutate(
+      (repository, scope) => id == null
+          ? repository.clearMainList(scope)
+          : repository.deleteShoppingList(scope, id),
+    );
+    if (!mounted) return;
+    ref.invalidate(shoppingListsProvider);
+    if (deleted && id != null && _listId == id) setState(() => _listId = null);
+  }
+
+  Future<void> _openHistory(
+    List<ShoppingList> lists,
+    List<HouseholdRow> rows,
+    String currency,
+    String locale,
+  ) async {
+    final s = context.strings;
+    final picked = await showAppSheet<_ListChoice>(
+      context: context,
+      builder: (sheetContext) => _HistorySheet(
+        mainName: s.shoppingMainList,
+        lists: lists,
+        rows: rows,
+        currency: currency,
+        locale: locale,
+        selected: _listId,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    if (picked.delete) {
+      await _deleteList(picked.id, picked.name);
+    } else {
+      setState(() => _listId = picked.id);
     }
   }
 
@@ -75,61 +157,117 @@ class _ShoppingViewState extends ConsumerState<ShoppingView>
   Widget build(BuildContext context) {
     final s = context.strings;
     final state = ref.watch(householdRowsProvider(_query));
-    final rows = state.asData?.value;
+    final allRows = state.asData?.value;
+    final listsState = ref.watch(shoppingListsProvider);
+    final lists = listsState.asData?.value ?? const <ShoppingList>[];
+    final selected = lists.where((list) => list.id == _listId).firstOrNull;
+    // A list that was just created may not be loaded yet: keep it selected
+    // while the lists refresh. Only a settled result without the list (it
+    // was deleted elsewhere) falls back to the main list.
+    final settled = listsState.hasValue && !listsState.isLoading;
+    final listId = selected?.id ?? (settled ? null : _listId);
+    if (_listId != null && selected == null && settled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _listId = null);
+      });
+    }
+    final rows = allRows
+        ?.where((row) => row['list_id'] == listId)
+        .toList(growable: false);
     final total = rows?.length ?? 0;
     final completed =
         rows?.where((row) => row['completed'] == true).length ?? 0;
+    final budget =
+        rows?.fold<int>(0, (sum, row) => sum + shoppingLineMinor(row)) ?? 0;
     final locale = Localizations.localeOf(context).toLanguageTag();
-    final ready = ref.watch(householdScopeProvider) != null && !busy;
+    final scope = ref.watch(householdScopeProvider);
+    final currency = scope?.workspace.currency ?? 'EUR';
+    final ready = scope != null && !busy;
+    final listName = selected?.name ?? s.shoppingMainList;
 
     return Scaffold(
       body: AppPage(
         children: [
           AppHeader(
             title: s.shopping,
-            subtitle: s.shoppingMainList,
+            subtitle: listName,
             subtitleIcon: FontAwesomeIcons.basketShopping,
           ),
           _CounterBand(
             total: total,
             pending: total - completed,
-            completed: completed,
+            budget: tableAmount(budget, currency, locale),
           ),
           const SizedBox(height: 16),
-          _ActionTile(
-            icon: FontAwesomeIcons.solidTrashCan,
-            label: s.householdClear,
-            danger: true,
-            onTap: !ready || completed == 0
-                ? null
-                : () async {
-                    if (await confirmAction(
-                          s.householdClearConfirm,
-                          action: s.householdClear,
-                        ) &&
-                        mounted) {
-                      await mutate(
-                        (repository, scope) => repository.clearPurchased(scope),
-                      );
-                    }
-                  },
+          Row(
+            children: [
+              Expanded(
+                child: _ActionTile(
+                  icon: FontAwesomeIcons.folderPlus,
+                  label: s.shoppingCreateList,
+                  onTap: ready ? () => _createList(lists) : null,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ActionTile(
+                  icon: FontAwesomeIcons.clockRotateLeft,
+                  label: s.shoppingHistory,
+                  onTap: ready
+                      ? () => _openHistory(
+                          lists,
+                          allRows ?? const [],
+                          currency,
+                          locale,
+                        )
+                      : null,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ActionTile(
+                  icon: FontAwesomeIcons.solidTrashCan,
+                  label: s.householdDelete,
+                  danger: true,
+                  onTap: !ready || (listId == null && total == 0)
+                      ? null
+                      : () => _deleteList(listId, listName),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
+          // Quick switch between the main list and the named lists.
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: AppChoiceChips<String?>(
+              options: [
+                (null, s.shoppingMainList),
+                for (final list in lists) (list.id, list.name),
+              ],
+              value: listId,
+              onChanged: busy ? null : (id) => setState(() => _listId = id),
+            ),
+          ),
+          const SizedBox(height: 16),
           _QuickAdd(
             name: _name,
             quantity: _quantity,
-            category: _category,
+            price: _price,
+            priceSuffix: currencySymbol(currency, locale),
             unit: _unit,
             enabled: ready,
             onUnit: (unit) => setState(() => _unit = unit),
             onAdd: _add,
           ),
           const SizedBox(height: 24),
-          if (busy || (state.isLoading && rows == null))
+          if (busy || (state.isLoading && allRows == null))
             const AppLoadingIndicator(),
           if (state.hasError && !state.isLoading)
             HouseholdLoadFailure(
-              onRetry: () => ref.invalidate(householdRowsProvider(_query)),
+              onRetry: () => ref
+                ..invalidate(householdRowsProvider(_query))
+                ..invalidate(shoppingListsProvider),
             ),
           if (rows != null && rows.isEmpty)
             AppEmptyState(
@@ -142,6 +280,7 @@ class _ShoppingViewState extends ConsumerState<ShoppingView>
               row: row,
               index: index,
               locale: locale,
+              currency: currency,
               enabled: !busy,
               onToggle: (value) => setCompleted(
                 HouseholdTable.shopping,
@@ -158,20 +297,240 @@ class _ShoppingViewState extends ConsumerState<ShoppingView>
   }
 }
 
+/// What the History sheet returns: open a list, or delete it.
+typedef _ListChoice = ({String? id, String name, bool delete});
+
+/// Asks for a new list name and rejects names already used in the workspace.
+class _ListNameDialog extends StatefulWidget {
+  const _ListNameDialog({required this.existing});
+  final Set<String> existing;
+
+  @override
+  State<_ListNameDialog> createState() => _ListNameDialogState();
+}
+
+class _ListNameDialogState extends State<_ListNameDialog> {
+  final _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final s = context.strings;
+    final name = _controller.text.trim();
+    if (name.isEmpty || name.runes.length > 60) {
+      setState(() => _error = s.householdInvalid);
+    } else if (widget.existing.contains(name.toLowerCase())) {
+      setState(() => _error = s.shoppingListExists);
+    } else {
+      Navigator.pop(context, name);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    return AppDialog(
+      title: s.shoppingCreateList,
+      icon: FontAwesomeIcons.folderPlus,
+      actions: [
+        AppButton(
+          s.cancel,
+          outlined: true,
+          onPressed: () => Navigator.pop(context),
+        ),
+        AppButton(
+          s.shoppingCreate,
+          tone: AppButtonTone.gold,
+          onPressed: _submit,
+        ),
+      ],
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppTextField(
+              label: s.shoppingListName,
+              controller: _controller,
+              hint: s.shoppingListNameHint,
+              textInputAction: TextInputAction.done,
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _error!,
+                  style: AppTypography.body(
+                    11,
+                    AppColors.danger,
+                    FontWeight.w600,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Bottom sheet listing the main list and every named list with its item
+/// count and estimated total. Tap opens a list; the trash icon deletes it.
+class _HistorySheet extends StatelessWidget {
+  const _HistorySheet({
+    required this.mainName,
+    required this.lists,
+    required this.rows,
+    required this.currency,
+    required this.locale,
+    required this.selected,
+  });
+  final String mainName;
+  final List<ShoppingList> lists;
+  final List<HouseholdRow> rows;
+  final String currency;
+  final String locale;
+  final String? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    Widget entry(String? id, String name, DateTime? created) {
+      final items = rows.where((row) => row['list_id'] == id).toList();
+      final total = items.fold<int>(
+        0,
+        (sum, row) => sum + shoppingLineMinor(row),
+      );
+      final active = id == selected;
+      final summary = s.shoppingListSummary(
+        items.length,
+        tableAmount(total, currency, locale),
+      );
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Pressable(
+          onTap: () => Navigator.pop<_ListChoice>(context, (
+            id: id,
+            name: name,
+            delete: false,
+          )),
+          semanticLabel: name,
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: active ? AppColors.gold : AppColors.gray100,
+                width: active ? 2 : 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.body(
+                          13,
+                          AppColors.navy,
+                          FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      AppLabel(
+                        [
+                          if (created != null)
+                            DateFormat.yMMMd(locale).format(created),
+                          summary,
+                        ].join(' · '),
+                        color: AppColors.gray400,
+                        size: 8,
+                      ),
+                    ],
+                  ),
+                ),
+                _IconAction(
+                  icon: FontAwesomeIcons.solidTrashCan,
+                  label: s.householdDelete,
+                  color: AppColors.red400,
+                  onTap: () => Navigator.pop<_ListChoice>(context, (
+                    id: id,
+                    name: name,
+                    delete: true,
+                  )),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSheetTitle(s.shoppingHistoryTitle, caption: s.shoppingHistoryHint),
+        entry(null, mainName, null),
+        for (final list in lists) entry(list.id, list.name, list.createdAt),
+        const AppSheetCancel(),
+      ],
+    );
+  }
+}
+
 /// `h-20 rounded-2xl border border-gold`: royal / gold / royal thirds.
 class _CounterBand extends StatelessWidget {
   const _CounterBand({
     required this.total,
     required this.pending,
-    required this.completed,
+    required this.budget,
   });
   final int total;
   final int pending;
-  final int completed;
+
+  /// Formatted estimated budget of the selected list.
+  final String budget;
 
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
+    Widget amount(String label, String value) => Expanded(
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.navy,
+          border: Border(left: BorderSide(color: AppColors.goldA(0.2))),
+        ),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppLabel(label, color: AppColors.gold, size: 8),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: AppTypography.heading(16, Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
     Widget cell(
       String label,
       int value,
@@ -226,13 +585,7 @@ class _CounterBand extends StatelessWidget {
             AppColors.gold,
             Colors.white.withValues(alpha: 0.6),
           ),
-          cell(
-            s.shoppingBought,
-            completed,
-            AppColors.navy,
-            AppColors.gold,
-            divider: true,
-          ),
+          amount(s.shoppingEstBudget, budget),
         ],
       ),
     );
@@ -282,12 +635,13 @@ class _ActionTile extends StatelessWidget {
 }
 
 /// Quick-add card (`border border-gold p-4 rounded-3xl`): name input, royal
-/// plus button and the quantity / unit / category row.
+/// plus button and the quantity / unit / estimated price row.
 class _QuickAdd extends StatelessWidget {
   const _QuickAdd({
     required this.name,
     required this.quantity,
-    required this.category,
+    required this.price,
+    required this.priceSuffix,
     required this.unit,
     required this.enabled,
     required this.onUnit,
@@ -295,7 +649,8 @@ class _QuickAdd extends StatelessWidget {
   });
   final TextEditingController name;
   final TextEditingController quantity;
-  final TextEditingController category;
+  final TextEditingController price;
+  final String priceSuffix;
   final String unit;
   final bool enabled;
   final ValueChanged<String> onUnit;
@@ -463,19 +818,15 @@ class _QuickAdd extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               column(
-                s.householdCategory,
+                '${s.shoppingEstPrice} ($priceSuffix)',
                 TextField(
-                  controller: category,
+                  controller: price,
                   enabled: enabled,
-                  maxLength: 60,
-                  buildCounter: (
-                    _, {
-                    required currentLength,
-                    required isFocused,
-                    maxLength,
-                  }) => null,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   style: small,
-                  decoration: _small(),
+                  decoration: _small('0'),
                 ),
               ),
             ],
@@ -493,6 +844,7 @@ class _ItemCard extends StatelessWidget {
     required this.row,
     required this.index,
     required this.locale,
+    required this.currency,
     required this.enabled,
     required this.onToggle,
     required this.onEdit,
@@ -502,6 +854,7 @@ class _ItemCard extends StatelessWidget {
   final HouseholdRow row;
   final int index;
   final String locale;
+  final String currency;
   final bool enabled;
   final ValueChanged<bool> onToggle;
   final VoidCallback onEdit;
@@ -514,11 +867,19 @@ class _ItemCard extends StatelessWidget {
     final title = row['title'] as String;
     final quantity = NumberFormat.decimalPattern(locale)
         .format(row['quantity']);
+    final unit = row['unit'] as String? ?? '';
+    final unitPrice = tableAmount(
+      (row['price_minor'] as num?)?.toInt() ?? 0,
+      currency,
+      locale,
+    );
+    // "1L • 0.00€/L", as in the reference.
     final details = [
-      '$quantity${row['unit']}',
+      '$quantity$unit',
+      unit.isEmpty ? unitPrice : '$unitPrice/$unit',
       if ((row['notes'] as String?)?.isNotEmpty == true) row['notes'],
     ].join(' • ');
-    final category = row['category'] as String? ?? '';
+    final lineTotal = tableAmount(shoppingLineMinor(row), currency, locale);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: AppEntrance(
@@ -620,20 +981,17 @@ class _ItemCard extends StatelessWidget {
                                               ),
                                         ),
                                       ),
-                                      if (category.isNotEmpty)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            left: 8,
-                                          ),
-                                          child: Text(
-                                            category,
-                                            style: AppTypography.body(
-                                              11,
-                                              AppColors.gold,
-                                              FontWeight.w700,
-                                            ),
+                                      Padding(
+                                        padding: const EdgeInsets.only(left: 8),
+                                        child: Text(
+                                          lineTotal,
+                                          style: AppTypography.body(
+                                            11,
+                                            AppColors.gold,
+                                            FontWeight.w700,
                                           ),
                                         ),
+                                      ),
                                     ],
                                   ),
                                   Text(

@@ -58,6 +58,21 @@ final workspacePeopleProvider =
       ];
     }, retry: (_, _) => null);
 
+/// A named shopping list. Items without a list belong to the main list.
+typedef ShoppingList = ({String id, String name, DateTime createdAt});
+
+final shoppingListsProvider = FutureProvider.autoDispose<List<ShoppingList>>((
+  ref,
+) async {
+  final scope = ref.watch(householdScopeProvider);
+  final client = ref.watch(householdClientProvider);
+  if (scope == null || client == null) return const [];
+  return HouseholdRepository(client).shoppingLists(scope);
+}, retry: (_, _) => null);
+
+/// Broadcast event of the shopping lists table.
+const shoppingListEvent = 'shopping_lists';
+
 /// Broadcast events of the finance tables (expenses and budgets are
 /// [HouseholdTable] events) and of workspace membership and settings.
 const financeEvents = [
@@ -82,13 +97,16 @@ final householdRealtimeProvider = Provider.autoDispose<void>((ref) {
   );
   void refreshRecords() {
     if (!ref.mounted) return;
-    ref.invalidate(householdRowsProvider);
+    ref
+      ..invalidate(householdRowsProvider)
+      ..invalidate(shoppingListsProvider);
     invalidateFinance(ref);
   }
 
   for (final event in [
     for (final table in HouseholdTable.values) table.table,
     ...financeEvents,
+    shoppingListEvent,
   ]) {
     channel.onBroadcast(event: event, callback: (_) => refreshRecords());
   }
@@ -211,6 +229,59 @@ class HouseholdRepository {
         .delete()
         .eq('id', id)
         .eq('couple_id', scope.workspace.id);
+    _verify(scope);
+  }
+
+  Future<List<ShoppingList>> shoppingLists(HouseholdScope scope) async {
+    _verify(scope);
+    final rows = await client
+        .from('shopping_lists')
+        .select('id, name, created_at')
+        .eq('couple_id', scope.workspace.id)
+        .order('created_at', ascending: false)
+        .order('id');
+    _verify(scope);
+    return [
+      for (final row in rows)
+        (
+          id: row['id'] as String,
+          name: row['name'] as String,
+          createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
+        ),
+    ];
+  }
+
+  /// Creates a named list and returns its identifier.
+  Future<String> createShoppingList(HouseholdScope scope, String name) async {
+    _verify(scope);
+    final row = await client
+        .from('shopping_lists')
+        .insert({'couple_id': scope.workspace.id, 'name': name})
+        .select('id')
+        .single();
+    _verify(scope);
+    return row['id'] as String;
+  }
+
+  /// Deletes a named list; the database deletes its items with it.
+  Future<void> deleteShoppingList(HouseholdScope scope, String id) async {
+    _verify(scope);
+    await client
+        .from('shopping_lists')
+        .delete()
+        .eq('id', id)
+        .eq('couple_id', scope.workspace.id);
+    _verify(scope);
+  }
+
+  /// Deletes every item of the main list (items without a named list).
+  Future<void> clearMainList(HouseholdScope scope) async {
+    _verify(scope);
+    await client
+        .from(HouseholdTable.shopping.table)
+        .delete()
+        .eq('couple_id', scope.workspace.id)
+        .isFilter('list_id', null);
     _verify(scope);
   }
 

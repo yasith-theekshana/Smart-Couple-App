@@ -143,7 +143,9 @@ class _HouseholdRecordEditorState extends State<HouseholdRecordEditor> {
         final value = row[key];
         final initial = value == null
             ? (key == 'quantity' ? '1' : '')
-            : key == 'amount_minor' || key == 'split_minor'
+            : key == 'amount_minor' ||
+                  key == 'split_minor' ||
+                  key == 'price_minor'
             ? ((value as int) / 100).toStringAsFixed(2)
             : '$value';
         return TextEditingController(text: initial);
@@ -380,11 +382,17 @@ class _HouseholdRecordEditorState extends State<HouseholdRecordEditor> {
             quantity > 100000) {
           return null;
         }
+        // Estimated unit price; empty means 0. The stored category is kept.
+        final priceText = _value('price_minor');
+        final price = priceText.isEmpty
+            ? 0
+            : amountInMinorUnits(priceText, allowZero: true);
+        if (price == null) return null;
         return {
           'title': _value('title'),
           'quantity': quantity,
           'unit': _value('unit'),
-          'category': _value('category'),
+          'price_minor': price,
           'notes': _value('notes'),
         };
       case HouseholdTable.tasks:
@@ -631,8 +639,7 @@ class _HouseholdRecordEditorState extends State<HouseholdRecordEditor> {
                       max: 2000,
                       lines: 3,
                     ),
-                  if (table == HouseholdTable.shopping ||
-                      table == HouseholdTable.calendar)
+                  if (table == HouseholdTable.calendar)
                     _field('category', s.householdCategory, max: 60),
                 ],
               ),
@@ -691,6 +698,17 @@ class _HouseholdRecordEditorState extends State<HouseholdRecordEditor> {
                     const SizedBox(width: 12),
                     Expanded(child: _field('unit', s.householdUnit, max: 30)),
                   ],
+                ),
+              if (table == HouseholdTable.shopping)
+                _field(
+                  'price_minor',
+                  s.shoppingEstPrice,
+                  max: 12,
+                  number: true,
+                  suffix: NumberFormat.simpleCurrency(
+                    locale: locale,
+                    name: _currency,
+                  ).currencySymbol,
                 ),
               if (table == HouseholdTable.shopping)
                 _field('notes', s.householdNotes, max: 1000, lines: 2),

@@ -607,3 +607,35 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   - One 50,000.00 settlement by test2 in December.
 - **Finding, reported and not changed.** December's settlement exceeds its current balance by about 49,900.00, which the ledger shows as credit. This most likely happened because the settled Hospital expense was deleted afterwards. The owner did not request a warning.
 - **Production write (owner-approved).** Deleted the old fixture `SCQA1129Expense` (12.34 LKR, 29 Nov 2026) in a guarded transaction that required exactly one row. It had no dependent rows. The other `SCQA1129` fixtures (shopping item, task, calendar event) were not touched.
+
+### 2026-12-02 00:56 SLST — Shopping lists, estimated prices and the original three-tile layout (local, not deployed)
+
+- **Branch.** `new/uii`, parent `4cc56e3`. Requested by the owner, matching the reference Shopping screen.
+- **Migration** `supabase/migrations/20261202000000_shopping_lists.sql` (forward-only, additive):
+  - New table `shopping_lists`: name of 1–60 characters, unique per workspace ignoring case and spaces. Member RLS, `select`/`delete` grants plus column-level `insert(couple_id, name)`/`update(name)`, the `touch_updated_at` trigger and the `household_updates` Broadcast.
+  - New `shopping_items` columns:
+    - `list_id`: null means the main list. A composite foreign key to `(id, couple_id)` keeps items in their own workspace; `on delete cascade` deletes a list's items with it.
+    - `price_minor`: estimated unit price in minor units of the workspace currency, `0`–`999999999`, default 0.
+  - Existing items stay on the main list with price 0 and keep their category.
+- **App changes.**
+  - **Tiles:** Total, To Buy and Est. Budget (Σ price × quantity of the selected list) replace Bought.
+  - **Actions:** Create list (name dialog with a duplicate check; switches to the new list), History (sheet of the main and named lists with date, item count and estimated total; tap to open, trash to delete) and Delete. Delete removes the selected list and its items, or clears the main list, after confirmation. Clear purchased is replaced.
+  - **Filter:** chips under the actions switch between the main list and each named list. The header shows the current list name.
+  - **Quick add:** Qty, Unit and Est. price (currency symbol) replace Category.
+  - **Item cards:** the line total on the right, and "2kg • 3.50€/kg" underneath.
+  - **Item editor:** Est. price replaces Category for Shopping; the stored category is not modified.
+  - **Realtime:** `shopping_lists` events refresh the lists and items.
+- **Files.** `household_data.dart` (`ShoppingList`, `shoppingListsProvider`, create, delete and clear-main), `shopping_view.dart`, `record_editor.dart`, `app_en.arb` and `app_fr.arb` (13 keys, plural summary), the new `test/shopping_lists_test.dart` (3 tests) and the new `supabase/verification/shopping_lists.sql`.
+- **Verification.**
+  - `flutter analyze`: no issues. `flutter test`: 71/71. `git diff --check`: clean.
+  - **Disposable stack** (production-equivalent order plus the new migration): `database_foundation`, `workspace_settings`, `household_modules`, `finance` and the new `shopping_lists` suites passed. The new suite covers main-list defaults, priced totals, duplicate and blank names, negative prices, cross-workspace list rejection, protected audit fields, rename, cascade delete, outsider denial and anonymous denial.
+  - **Android against that stack** (disposable Alex and Sam):
+    - add a priced item (7,00€);
+    - create Weekend and Party (the screen switches to the new list);
+    - per-list totals and the filter chips;
+    - the partner's REST insert appearing live (2,50€);
+    - History with counts and totals;
+    - deleting Party with confirmation (the database confirmed its item was removed and the others kept).
+  - **Bug found and fixed on device.** A new list was briefly treated as "deleted elsewhere" before the list refresh arrived, so the screen stayed on the main list.
+  - The stack was removed. Screenshots: `build/finance-integration-fix/s01`–`s07`.
+- **Deployment.** Not deployed. **The production app must not ship this build until `20261202000000` is live.** Without it, list loading returns `PGRST205` and adding an item fails because `list_id` and `price_minor` are missing. Pending owner approval.
