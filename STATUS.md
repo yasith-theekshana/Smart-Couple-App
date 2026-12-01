@@ -508,3 +508,17 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   - **Recovery:** forward-only.
 - **Docs updated (appended).** DATABASE_MIGRATION_PLAN.md, FINANCE_ARCHITECTURE.md, AUDIT_TEST_RESULTS.md and FULL_PROJECT_AUDIT.md.
 - **Production deployment status.** Not deployed. Awaiting explicit owner approval of Option A or B. No production data was modified.
+
+### 2026-12-01 23:22 SLST — Finance integration bug: stopping point
+
+- **Branch and commits.** Branch `new/uii`; corrections committed as `9abec33` on top of `3a75cbe`. Recovery checkpoint: `checkpoint/pre-finance-integration-fix` at `3a75cbe`. Nothing was pushed or merged; `ui/original-restoration` was not moved.
+- **Bug.** All four Finance tabs fail against production.
+- **Root cause.** Migrations `20261201000000`, `0100` and `0200` are not deployed. Errors: `PGRST202` (RPCs), `PGRST205` (tables) and `42703` (columns).
+- **Resolution status.** Locally verified. **Not resolved in production.** The production-connected app cannot load Finance until the three migrations are deployed.
+- **Remaining blockers.**
+  1. Owner approval of deployment Option A or B.
+  2. Backup and read-only currency inventory with an authorized session.
+  3. Post-deployment probes and the two-partner Android check.
+- **Emulator state.** The production-config debug build of `9abec33` is installed on `emulator-5554`.
+- **STATUS integrity.** The text before this session's first entry is byte-identical to the copy taken at the start.
+- **Recommended next step.** Approve Option B (Finance only) or Option A (all five). Then run the pre-deployment steps in DATABASE_MIGRATION_PLAN.md.
