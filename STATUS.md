@@ -177,3 +177,67 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 **Known differences.** The emulator masks the status bar area in black, so the cream status band (painted edge-to-edge) could not be confirmed there. English labels keep the existing English translations where they differed from the reference's mixed English strings. Article reading remains behind `ENABLE_RELATIONSHIP_ARTICLES`, and workspace departure and account deletion behind their flags; their screens use the restored components but were not exercised against a disposable backend in this session.
 
 **Remaining work.** Live two-partner verification of shared CRUD, fresh-inbox email confirmation and recovery, and production deployment of `20261129000800`, `20261129000900` and the `delete-account` function (each requires approval). Review the restored UI and merge `ui/original-restoration` when approved.
+
+### 1 December 2026 — Full project audit (audit only, no implementation)
+
+**Scope.** Technical, functional, architectural, database, security, performance and localization audit of commit `e91d82c` on `ui/original-restoration`:
+- every production screen and control traced from UI to Supabase;
+- migrations `20261129000000`–`0900` and the `delete-account` function;
+- the reference website bundle versus the restored app.
+
+No application source, UI, backend, migration, dependency, flag or production record was changed.
+
+**Status.** Complete for everything that could run in this environment. The blocked items are listed below.
+
+**Findings.** 35 issues: P0 0, P1 1, P2 8, P3 26. The UI restoration did not disconnect or remap any backend operation; the data layer and record payloads are unchanged from `d5ca3bf`. Main defects:
+- Tasks week navigation drifts to Sunday–Saturday across daylight-saving changes (AUD-002).
+- The Finance Analysis chart overflows when spending exceeds the budget by about 20 % (AUD-003).
+- Shopping quick-add clears the typed item when a save fails (AUD-004).
+- Partner join and leave are not pushed in real time (AUD-005).
+- The previously observed email-confirmation return failure is unresolved (AUD-001, P1).
+
+**Verified in this audit.**
+- `flutter analyze`: no issues. `flutter test`: 31 / 31 passed.
+- On a disposable PostgreSQL 17.12 in WSL (cached Supabase binaries with minimal `auth` and `realtime` stubs), all 10 migrations applied. `database_foundation.sql`, `workspace_settings.sql`, `household_modules.sql`, `relationship_articles.sql` and `workspace_departure.sql` passed, as did `concurrent_memberships.py`.
+- Anonymous production probes:
+  - all 8 deployed tables refuse anonymous access;
+  - `relationship_articles` and `admin_users` are absent, so `0800` is not deployed;
+  - `couples.archived_at` is absent, so `0900` is not deployed;
+  - `delete-account` returns 404.
+
+**Unverified.** Unverified or blocked in this audit:
+- saving through the restored forms on Android;
+- live two-partner synchronization;
+- fresh-inbox confirmation, resend and recovery;
+- REST, Realtime-over-WebSocket and account-deletion HTTP suites (no Supabase CLI or Docker installed);
+- Android build and launch (no device reachable);
+- production migration list and catalog (no authorized database session);
+- Brevo SMTP settings.
+
+**Repository note.** The remote-tracking ref `origin/ui/original-restoration` is at `3c52097`, so the restoration commits were pushed at some point, contrary to the earlier "not pushed" note. `e91d82c` is local only.
+
+**Missing backend functionality.** Debts and settlement, recurring payments, partner income and the savings chart, multiple named shopping lists and history, estimated prices, custom zones, recurring tasks, persisted custom categories, profile photo, special dates, and membership realtime.
+
+**Outstanding deployment requirements.** Each needs approval:
+- `20261129000800` and `20261129000900`;
+- the `delete-account` function (needed for Google Play account deletion);
+- administrator assignment;
+- official privacy, terms and support URLs;
+- release signing.
+
+**Reports.**
+- [FULL_PROJECT_AUDIT.md](FULL_PROJECT_AUDIT.md)
+- [UI_BACKEND_MAPPING.md](UI_BACKEND_MAPPING.md)
+- [FEATURE_GAP_REPORT.md](FEATURE_GAP_REPORT.md)
+- [AUDIT_TEST_RESULTS.md](AUDIT_TEST_RESULTS.md)
+- [BACKEND_COMPLETION_PLAN.md](BACKEND_COMPLETION_PLAN.md)
+
+**Next steps.** These await owner approval:
+1. Restore the full local Supabase tooling and run the blocked suites.
+2. Complete the live email and two-partner Android verification.
+3. Fix AUD-002, AUD-003 and AUD-004 with production household tests.
+4. Add membership realtime.
+5. Deploy `0800`, `0900` and `delete-account`.
+6. Build the missing features in the plan's order.
+
+Phases 08–15 are not marked complete.
