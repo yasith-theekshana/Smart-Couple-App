@@ -101,21 +101,37 @@ int _redDots(WidgetTester tester) => tester
     .length;
 
 void main() {
-  testWidgets('Opening Calendar lists upcoming events and payments only', (
+  testWidgets('Calendar opens on the upcoming list, without the grid', (
     tester,
   ) async {
     await _pump(tester);
-    // No day sheet pops up on open.
+    // No day sheet and no month grid until the calendar icon is tapped.
     expect(find.text('CLOSE'), findsNothing);
-    expect(find.text('UPCOMING'), findsOneWidget);
+    expect(find.text('MON'), findsNothing);
     expect(find.text('Birthday'), findsOneWidget);
     expect(find.text('Rent due'), findsOneWidget);
-    // Past items are not upcoming.
     expect(find.text('Past dinner'), findsNothing);
     expect(find.text('Old bill'), findsNothing);
   });
 
-  testWidgets('The filter keeps only payments or only events', (tester) async {
+  testWidgets('Expired shows past events and payments', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.text('EXPIRED').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Past dinner'), findsOneWidget);
+    expect(find.text('Old bill'), findsOneWidget);
+    expect(find.text('Birthday'), findsNothing);
+    expect(find.text('Rent due'), findsNothing);
+    // Combined with the type filter.
+    await tester.tap(find.text('PAYMENTS'));
+    await tester.pumpAndSettle();
+    expect(find.text('Old bill'), findsOneWidget);
+    expect(find.text('Past dinner'), findsNothing);
+  });
+
+  testWidgets('The type filter keeps only payments or only events', (
+    tester,
+  ) async {
     await _pump(tester);
     await tester.tap(find.text('PAYMENTS'));
     await tester.pumpAndSettle();
@@ -127,20 +143,20 @@ void main() {
     expect(find.text('Rent due'), findsNothing);
   });
 
-  testWidgets('Past events and payments get red dots', (tester) async {
+  testWidgets('The calendar icon shows the grid with red expired dots', (
+    tester,
+  ) async {
     await _pump(tester);
-    expect(find.text('EXPIRED'), findsOneWidget);
+    await tester.tap(find.byTooltip('Show calendar'));
+    await tester.pumpAndSettle();
+    expect(find.text('MON'), findsOneWidget);
     // Yesterday is shown in the grid unless today is the first day of a
     // month that starts on a Monday.
     final yesterdayVisible = !(_today.day == 1 && _today.weekday == 1);
-    if (yesterdayVisible) {
-      // Legend dot plus yesterday's event and payment dots.
-      expect(_redDots(tester), 3);
-      await tester.tap(find.text('EVENTS'));
-      await tester.pumpAndSettle();
-      expect(_redDots(tester), 2);
-    } else {
-      expect(_redDots(tester), 1);
-    }
+    // Legend dot plus yesterday's event and payment dots.
+    expect(_redDots(tester), yesterdayVisible ? 3 : 1);
+    await tester.tap(find.byTooltip('Hide calendar'));
+    await tester.pumpAndSettle();
+    expect(find.text('MON'), findsNothing);
   });
 }

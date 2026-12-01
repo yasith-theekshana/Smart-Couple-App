@@ -18,9 +18,12 @@ enum _Kind { finance, chore, event }
 /// Calendar filter: everything, only events, or only payments (expenses).
 enum _Filter { all, events, payments }
 
-/// How far ahead the Upcoming list looks for payments (recurring expenses
-/// repeat without end, so the list needs a horizon).
-const _upcomingDays = 90;
+/// Which side of today the list shows.
+enum _When { upcoming, expired }
+
+/// How far ahead (Upcoming) or back (Expired) the list looks for payments.
+/// Recurring expenses repeat without end, so the list needs a horizon.
+const _agendaDays = 90;
 
 typedef _Activity = ({
   _Kind kind,
@@ -54,6 +57,11 @@ class _CalendarViewState extends ConsumerState<CalendarView>
   // Upcoming list. Tapping a day opens its sheet.
   late final _panel = AnimationController.unbounded(vsync: this, value: 0);
   _Filter _filter = _Filter.all;
+  _When _when = _When.upcoming;
+
+  /// The month grid is hidden until the calendar icon is tapped, so the
+  /// list is easy to read.
+  bool _showGrid = false;
 
   bool _shows(_Kind kind) => switch (_filter) {
     _Filter.all => true,
@@ -145,15 +153,17 @@ class _CalendarViewState extends ConsumerState<CalendarView>
     ];
   }
 
-  /// Coming events (not yet ended) and payments (today onwards, within
-  /// [_upcomingDays]) in date order, after the filter.
-  List<_Activity> _upcoming(
+  /// Events and payments on one side of today, after the type filter.
+  /// Upcoming: events not yet ended and payments from today, soonest first.
+  /// Expired: ended events and payments before today, most recent first.
+  List<_Activity> _agenda(
     DateTime now,
     List<HouseholdRow> events,
     List<ExpenseOccurrence> expenses,
     List<WorkspacePerson> people,
-    String locale,
-  ) {
+    String locale, {
+    required bool expired,
+  }) {
     final s = context.strings;
     final today = DateUtils.dateOnly(now);
     final date = DateFormat.MMMEd(locale);
@@ -164,7 +174,7 @@ class _CalendarViewState extends ConsumerState<CalendarView>
     final items = <(DateTime, _Activity)>[
       if (_shows(_Kind.finance))
         for (final occurrence in expenses.where(
-          (row) => !row.occurrenceOn.isBefore(today),
+          (row) => row.occurrenceOn.isBefore(today) == expired,
         ))
           (
             occurrence.occurrenceOn,
@@ -186,7 +196,9 @@ class _CalendarViewState extends ConsumerState<CalendarView>
             ),
           ),
       if (_shows(_Kind.event))
-        for (final row in events.where((row) => eventIsUpcoming(row, now)))
+        for (final row in events.where(
+          (row) => eventIsUpcoming(row, now) != expired,
+        ))
           (
             start(row),
             (
@@ -203,7 +215,7 @@ class _CalendarViewState extends ConsumerState<CalendarView>
                   : '${date.format(start(row))} · ${time.format(start(row))}',
             ),
           ),
-    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    ]..sort((a, b) => expired ? b.$1.compareTo(a.$1) : a.$1.compareTo(b.$1));
     return [for (final (_, activity) in items) activity];
   }
 
@@ -251,28 +263,32 @@ class _CalendarViewState extends ConsumerState<CalendarView>
     final ready = ref.watch(householdScopeProvider) != null && !busy;
     final now = DateTime.now();
     final todayDate = DateUtils.dateOnly(now);
-    // Upcoming list: all events (any month) and payments from today.
+    // The list: all events (any month) and the payments of the next or the
+    // last [_agendaDays] days.
+    final expiredView = _when == _When.expired;
     const allEventsQuery = (table: HouseholdTable.calendar, month: null);
-    final upcomingRange = (
-      from: todayDate,
-      to: todayDate.add(const Duration(days: _upcomingDays)),
-    );
-    final upcomingState = ref.watch(householdRowsProvider(allEventsQuery));
-    final upcomingPayments = ref.watch(
-      financeOccurrencesProvider(upcomingRange),
-    );
-    final upcoming = _upcoming(
+    final agendaRange = expiredView
+        ? (
+            from: todayDate.subtract(const Duration(days: _agendaDays)),
+            to: todayDate.subtract(const Duration(days: 1)),
+          )
+        : (
+            from: todayDate,
+            to: todayDate.add(const Duration(days: _agendaDays)),
+          );
+    final agendaEvents = ref.watch(householdRowsProvider(allEventsQuery));
+    final agendaPayments = ref.watch(financeOccurrencesProvider(agendaRange));
+    final agenda = _agenda(
       now,
-      upcomingState.asData?.value ?? const <HouseholdRow>[],
-      upcomingPayments.asData?.value ?? const <ExpenseOccurrence>[],
+      agendaEvents.asData?.value ?? const <HouseholdRow>[],
+      agendaPayments.asData?.value ?? const <ExpenseOccurrence>[],
       people,
       locale,
+      expired: expiredView,
     );
-    final upcomingLoading =
-        upcomingState.isLoading || upcomingPayments.isLoading;
-    final upcomingFailed =
-        (upcomingState.hasError || upcomingPayments.hasError) &&
-        !upcomingLoading;
+    final agendaLoading = agendaEvents.isLoading || agendaPayments.isLoading;
+    final agendaFailed =
+        (agendaEvents.hasError || agendaPayments.hasError) && !agendaLoading;
 
     return Scaffold(
       body: SafeArea(
@@ -284,50 +300,55 @@ class _CalendarViewState extends ConsumerState<CalendarView>
               children: [
                 AppHeader(
                   title: s.calendar,
-                  // Two choices: a calendar event (existing form) or an
-                  // expense, which opens Finance on its Expenses tab.
-                  action: _AddMenu(
-                    enabled: ready,
-                    onSelected: (choice) => switch (choice) {
-                      _AddChoice.event => openEditor(
-                        HouseholdTable.calendar,
-                        day: _day,
+                  // Calendar icon (show or hide the month grid) and the add
+                  // menu: a calendar event (existing form) or an expense,
+                  // which opens Finance on its Expenses tab.
+                  action: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _GridToggle(
+                        open: _showGrid,
+                        onTap: () => setState(() => _showGrid = !_showGrid),
                       ),
-                      _AddChoice.expense => _openExpenses(),
-                    },
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: AppColors.gold,
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: AppShadows.soft,
+                      const SizedBox(width: 8),
+                      _AddMenu(
+                        enabled: ready,
+                        onSelected: (choice) => switch (choice) {
+                          _AddChoice.event => openEditor(
+                            HouseholdTable.calendar,
+                            day: _day,
+                          ),
+                          _AddChoice.expense => _openExpenses(),
+                        },
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.gold,
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: AppShadows.soft,
+                          ),
+                          alignment: Alignment.center,
+                          child: const FaIcon(
+                            FontAwesomeIcons.plus,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
-                      alignment: Alignment.center,
-                      child: const FaIcon(
-                        FontAwesomeIcons.plus,
-                        size: 14,
-                        color: Colors.white,
-                      ),
-                    ),
+                    ],
                   ),
                 ),
-                _MonthNavigator(
-                  label: toBeginningOfSentenceCase(
-                    DateFormat.yMMMM(locale).format(_month),
-                  ),
-                  onChange: (offset) => setState(() {
-                    _month = DateTime(_month.year, _month.month + offset);
-                    _day = _month;
-                  }),
+                // Filters: upcoming or expired, and the item type.
+                AppChoiceChips<_When>(
+                  options: [
+                    (_When.upcoming, s.householdUpcoming),
+                    (_When.expired, s.calendarExpired),
+                  ],
+                  value: _when,
+                  onChanged: (value) => setState(() => _when = value),
                 ),
-                const SizedBox(height: 24),
-                if (eventState.hasError && !eventState.isLoading)
-                  HouseholdLoadFailure(
-                    onRetry: () =>
-                        ref.invalidate(householdRowsProvider(eventQuery)),
-                  ),
-                // Filter for the month dots and the Upcoming list.
+                const SizedBox(height: 8),
                 AppChoiceChips<_Filter>(
                   options: [
                     (_Filter.all, s.calendarFilterAll),
@@ -337,56 +358,79 @@ class _CalendarViewState extends ConsumerState<CalendarView>
                   value: _filter,
                   onChanged: (value) => setState(() => _filter = value),
                 ),
-                const SizedBox(height: 16),
-                _Weekdays(locale: locale),
-                const SizedBox(height: 8),
-                _MonthGrid(
-                  month: _month,
-                  selected: _day,
-                  kinds: (day) => {
-                    for (final activity in _activities(
-                      day,
-                      events,
-                      expenses,
-                      tasks,
-                      people,
-                      locale,
-                    ))
-                      if (_shows(activity.kind)) activity.kind,
-                  },
-                  today: todayDate,
-                  onSelect: (day) {
-                    setState(() {
-                      _day = day;
-                      if (day.month != _month.month) {
-                        _month = DateTime(day.year, day.month);
-                      }
-                    });
-                    _sheet(true);
-                  },
+                const SizedBox(height: 24),
+                if (_showGrid) ...[
+                  _MonthNavigator(
+                    label: toBeginningOfSentenceCase(
+                      DateFormat.yMMMM(locale).format(_month),
+                    ),
+                    onChange: (offset) => setState(() {
+                      _month = DateTime(_month.year, _month.month + offset);
+                      _day = _month;
+                    }),
+                  ),
+                  const SizedBox(height: 24),
+                  if (eventState.hasError && !eventState.isLoading)
+                    HouseholdLoadFailure(
+                      onRetry: () =>
+                          ref.invalidate(householdRowsProvider(eventQuery)),
+                    ),
+                  _Weekdays(locale: locale),
+                  const SizedBox(height: 8),
+                  _MonthGrid(
+                    month: _month,
+                    selected: _day,
+                    kinds: (day) => {
+                      for (final activity in _activities(
+                        day,
+                        events,
+                        expenses,
+                        tasks,
+                        people,
+                        locale,
+                      ))
+                        if (_shows(activity.kind)) activity.kind,
+                    },
+                    today: todayDate,
+                    onSelect: (day) {
+                      setState(() {
+                        _day = day;
+                        if (day.month != _month.month) {
+                          _month = DateTime(day.year, day.month);
+                        }
+                      });
+                      _sheet(true);
+                    },
+                  ),
+                  if (eventState.isLoading) const AppLoadingIndicator(),
+                  const SizedBox(height: 12),
+                  const _ExpiredLegend(),
+                  const SizedBox(height: 28),
+                ],
+                if (busy) const AppLoadingIndicator(),
+                AppSectionTitle(
+                  expiredView ? s.calendarExpired : s.householdUpcoming,
                 ),
-                if (busy || eventState.isLoading) const AppLoadingIndicator(),
-                const SizedBox(height: 12),
-                const _ExpiredLegend(),
-                const SizedBox(height: 28),
-                AppSectionTitle(s.householdUpcoming),
-                if (upcomingFailed)
+                if (agendaFailed)
                   HouseholdLoadFailure(
                     onRetry: () => ref
                       ..invalidate(householdRowsProvider(allEventsQuery))
-                      ..invalidate(financeOccurrencesProvider(upcomingRange)),
+                      ..invalidate(financeOccurrencesProvider(agendaRange)),
                   )
-                else if (upcoming.isEmpty && upcomingLoading)
+                else if (agenda.isEmpty && agendaLoading)
                   const AppLoadingIndicator()
-                else if (upcoming.isEmpty)
+                else if (agenda.isEmpty)
                   AppEmptyState(
-                    message: s.calendarNoUpcoming,
+                    message: expiredView
+                        ? s.calendarNoExpired
+                        : s.calendarNoUpcoming,
                     faIcon: FontAwesomeIcons.calendarCheck,
                   )
                 else
-                  for (final activity in upcoming)
+                  for (final activity in agenda)
                     _ActivityCard(
                       activity: activity,
+                      expired: expiredView,
                       onTap: () => _open(activity),
                       onDelete: activity.kind == _Kind.event && !busy
                           ? () => deleteRecord(
@@ -809,8 +853,12 @@ class _ActivityCard extends StatelessWidget {
     required this.activity,
     required this.onTap,
     required this.onDelete,
+    this.expired = false,
   });
   final _Activity activity;
+
+  /// Past item: the left stripe turns red.
+  final bool expired;
   final VoidCallback onTap;
   final VoidCallback? onDelete;
 
@@ -864,7 +912,10 @@ class _ActivityCard extends StatelessWidget {
                   left: 0,
                   top: 0,
                   bottom: 0,
-                  child: Container(width: 4, color: color),
+                  child: Container(
+                    width: 4,
+                    color: expired ? AppColors.danger : color,
+                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.all(16),
@@ -1031,4 +1082,46 @@ class _ExpiredLegend extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// Calendar icon in the header: shows or hides the month grid. Navy when
+/// the grid is open.
+class _GridToggle extends StatelessWidget {
+  const _GridToggle({required this.open, required this.onTap});
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    final label = open ? s.calendarHideMonth : s.calendarShowMonth;
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        toggled: open,
+        child: Pressable(
+          scale: 0.9,
+          semanticLabel: label,
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: AppMotion.quick,
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: open ? AppColors.navy : AppColors.paper,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.gold, width: 2),
+              boxShadow: AppShadows.soft,
+            ),
+            alignment: Alignment.center,
+            child: FaIcon(
+              FontAwesomeIcons.solidCalendarDays,
+              size: 14,
+              color: open ? Colors.white : AppColors.navy,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

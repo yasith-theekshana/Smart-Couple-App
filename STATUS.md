@@ -733,3 +733,23 @@ Objective: preserve the approved baseline and verify the first workspace currenc
     - December has no past items. November showed a red dot on the 29th (the past `SCQA1129` fixture event).
     - No errors in logcat. Screenshots: `build/finance-integration-fix/u01`–`u03`.
   - No production record was changed.
+
+### 2026-12-02 02:13 SLST — Calendar: list first, Upcoming/Expired filter, calendar icon (owner request)
+
+- **Branch.** `new/uii`, parent `93d4f01`. No database change.
+- **Changes** (`calendar_view.dart`).
+  - Calendar opens on the list. **The month grid is hidden** until the new calendar icon in the header (left of +) is tapped. The icon turns navy while the grid is shown; tapping again hides it. The grid keeps its navigator, red expired dots, legend and day sheet.
+  - **Two filter rows:** Upcoming / Expired, and All / Events / Payments. The type filter also applies to the grid dots.
+  - **Upcoming:** events not yet ended and payments from today to 90 days ahead, soonest first.
+  - **Expired:** ended events and payments from the last 90 days, most recent first, with a red left stripe.
+  - The section title, empty message and Try Again follow the selected view.
+  - Strings in English and French: `calendarShowMonth`, `calendarHideMonth`, `calendarNoExpired`.
+- **Tests.** `test/calendar_upcoming_test.dart` rewritten (4 tests): list without grid on open; Expired with the type filter; the type filter; the icon showing and hiding the grid with red dots.
+- **Verification.**
+  - `flutter analyze`: no issues. `flutter test`: 77/77. `git diff --check`: clean.
+  - Production build on `emulator-5554`, view only:
+    - Calendar opened on the Upcoming list without the grid: vehicale rent 17 Dec, new event 1 18 Dec, Home rent 1 Jan, vehicale rent 17 Jan, Home rent 1 Feb, ...
+    - Expired showed the 29 Nov `SCQA1129` event with a red stripe.
+    - The calendar icon showed the December grid with the legend.
+    - No errors in logcat. Screenshots: `build/finance-integration-fix/v01`–`v03`.
+  - No production record was changed.
