@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../authentication/application/auth_repository.dart';
@@ -8,14 +11,16 @@ abstract interface class SupabaseWorkspaceRepository {
   Future<CoupleWorkspace> create(
     AuthSession session,
     String name,
-    String currency,
-  );
+    String currency, {
+    Uint8List? photo,
+  });
   Future<CoupleWorkspace> update(
     AuthSession session,
     CoupleWorkspace workspace,
     String name,
-    String currency,
-  );
+    String currency, {
+    Uint8List? photo,
+  });
 }
 
 String? normalizeSupabaseWorkspaceName(String value) {
@@ -128,12 +133,16 @@ class PostgrestWorkspaceRepository implements SupabaseWorkspaceRepository {
   Future<CoupleWorkspace> create(
     AuthSession session,
     String name,
-    String currency,
-  ) async {
+    String currency, {
+    Uint8List? photo,
+  }) async {
     _requireCaller(session);
     final id = await _client.rpc<String>(
-      'create_couple',
-      params: _settings(name, currency),
+      photo == null ? 'create_couple' : 'create_couple_with_photo',
+      params: {
+        ..._settings(name, currency),
+        if (photo != null) 'workspace_photo': base64Encode(photo),
+      },
     );
     return _reload(session, id);
   }
@@ -143,16 +152,23 @@ class PostgrestWorkspaceRepository implements SupabaseWorkspaceRepository {
     AuthSession session,
     CoupleWorkspace workspace,
     String name,
-    String currency,
-  ) async {
+    String currency, {
+    Uint8List? photo,
+  }) async {
     _requireCaller(session);
     if (!workspace.isCreator(session.uid) ||
         !workspace.hasMember(session.uid)) {
       throw const AuthException('Workspace owner required');
     }
     await _client.rpc(
-      'update_couple_settings',
-      params: {'workspace_id': workspace.id, ..._settings(name, currency)},
+      photo == null
+          ? 'update_couple_settings'
+          : 'update_couple_settings_with_photo',
+      params: {
+        'workspace_id': workspace.id,
+        ..._settings(name, currency),
+        if (photo != null) 'workspace_photo': base64Encode(photo),
+      },
     );
     return _reload(session, workspace.id);
   }

@@ -50,11 +50,13 @@ final publishedArticlesProvider = FutureProvider.autoDispose
 
 /// Localised article field with the French fallback.
 String articleText(Map<String, dynamic> article, String field, String locale) {
-  final english = article['${field}_en'] as String?;
-  if (locale == 'en' && english != null && english.trim().isNotEmpty) {
-    return english;
+  final preferred = locale == 'en' ? 'en' : 'fr';
+  final fallback = preferred == 'en' ? 'fr' : 'en';
+  final preferredText = article['${field}_$preferred'] as String?;
+  if (preferredText != null && preferredText.trim().isNotEmpty) {
+    return preferredText;
   }
-  return article['${field}_fr'] as String;
+  return article['${field}_$fallback'] as String? ?? '';
 }
 
 String _publishedDate(Map<String, dynamic> article, BuildContext context) {

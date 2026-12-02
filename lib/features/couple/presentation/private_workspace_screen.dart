@@ -1,7 +1,12 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../../../app/theme/app_theme.dart';
@@ -10,9 +15,11 @@ import '../../authentication/application/auth_repository.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../profile/application/supabase_profile_providers.dart';
 import '../../profile/presentation/profile_screen.dart';
+import '../../profile/presentation/account_screens.dart';
 import '../application/supabase_workspace_providers.dart';
 import '../application/partner_invitation_providers.dart';
 import '../application/workspace_providers.dart';
+import '../application/workspace_photo_provider.dart';
 import '../data/couple_workspace.dart';
 import '../data/supabase_workspace_repository.dart';
 import 'leave_workspace_button.dart';
@@ -115,39 +122,78 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
             )
           else if (!loaded)
             const AppLoadingIndicator()
-          else if (settings && workspace.isCreator(profile.uid))
+          else if (settings &&
+              (usesSupabase || workspace.isCreator(profile.uid)))
             _WorkspaceForm(
               key: ValueKey(workspace.id),
               uid: profile.uid,
               workspace: workspace,
               usesSupabase: usesSupabase,
+              photoOnly: !workspace.isCreator(profile.uid),
             )
           else
             AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(workspace.name, style: AppTypography.heading(26)),
-                  const SizedBox(height: 12),
-                  _WorkspaceField(s.username, profile.username),
-                  if (partnerName?.asData?.value case final name?)
-                    _WorkspaceField(s.partner, name),
+                  Row(
+                    children: [
+                      if (usesSupabase) ...[
+                        const CoupleAvatar(size: 56),
+                        const SizedBox(width: 12),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              workspace.name,
+                              style: AppTypography.heading(24),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              workspace.isCreator(profile.uid)
+                                  ? s.privateCreator
+                                  : s.privateMember,
+                              style: AppTypography.body(12, AppColors.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: _WorkspaceField(s.username, profile.username),
+                      ),
+                      if (partnerName?.asData?.value case final name?)
+                        Expanded(child: _WorkspaceField(s.partner, name)),
+                    ],
+                  ),
                   if (partnerName?.hasError == true)
                     TextButton(
                       onPressed: () =>
                           ref.invalidate(connectedPartnerNameProvider),
                       child: Text(s.authRetry),
                     ),
-                  _WorkspaceField(s.privateCurrency, workspace.currency),
-                  _WorkspaceField(
-                    s.privateMembers,
-                    '${workspace.memberCount} / 2',
-                  ),
-                  _WorkspaceField(
-                    s.privateMembership,
-                    workspace.isCreator(profile.uid)
-                        ? s.privateCreator
-                        : s.privateMember,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _WorkspaceField(
+                          s.privateCurrency,
+                          workspace.currency,
+                        ),
+                      ),
+                      Expanded(
+                        child: _WorkspaceField(
+                          s.privateMembers,
+                          '${workspace.memberCount} / 2',
+                        ),
+                      ),
+                    ],
                   ),
                   if (!usesSupabase && workspace.createdAt != null)
                     _WorkspaceField(
@@ -177,6 +223,7 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
                       onPressed: () {
                         ref.invalidate(supabaseWorkspaceProvider);
                         ref.invalidate(connectedPartnerNameProvider);
+                        ref.invalidate(workspacePhotoProvider);
                       },
                       child: Text(s.workspaceRefresh),
                     ),
@@ -229,12 +276,14 @@ class _WorkspaceForm extends ConsumerStatefulWidget {
     required this.uid,
     required this.usesSupabase,
     this.workspace,
+    this.photoOnly = false,
     super.key,
   });
 
   final String uid;
   final CoupleWorkspace? workspace;
   final bool usesSupabase;
+  final bool photoOnly;
 
   @override
   ConsumerState<_WorkspaceForm> createState() => _WorkspaceFormState();
@@ -247,6 +296,9 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
       widget.workspace?.currency ??
       (widget.usesSupabase ? 'EUR' : defaultWorkspaceCurrency);
   bool _saving = false;
+  bool _photoBusy = false;
+  Uint8List? _photo;
+  String? _photoError;
   bool _created = false;
   Object? _error;
 
@@ -256,8 +308,55 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
     super.dispose();
   }
 
+  Future<void> _pickPhoto() async {
+    if (_saving || _photoBusy) return;
+    final s = context.strings;
+    setState(() {
+      _photoBusy = true;
+      _photoError = null;
+    });
+    String? error;
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 640,
+        maxHeight: 640,
+        imageQuality: 80,
+        requestFullMetadata: false,
+      );
+      if (file == null || !mounted) return;
+      if (await file.length() > maxWorkspacePhotoBytes) {
+        error = s.workspacePhotoTooLarge;
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty || bytes.length > maxWorkspacePhotoBytes) {
+        error = s.workspacePhotoTooLarge;
+        return;
+      }
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 64);
+      codec.dispose();
+      if (mounted) setState(() => _photo = bytes);
+    } catch (_) {
+      error = s.workspacePhotoError;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _photoBusy = false;
+          _photoError = error;
+        });
+      }
+    }
+  }
+
   Future<void> _submit() async {
-    if (_saving || _created || !_form.currentState!.validate()) return;
+    if (_saving ||
+        _photoBusy ||
+        _created ||
+        (widget.photoOnly && _photo == null) ||
+        !_form.currentState!.validate()) {
+      return;
+    }
     final router = GoRouter.of(context);
     final usesSupabase = widget.usesSupabase;
     FocusScope.of(context).unfocus();
@@ -267,10 +366,23 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
     });
     try {
       final workspace = widget.workspace;
-      if (usesSupabase) {
+      if (widget.photoOnly) {
+        final client = ref.read(workspacePhotoClientProvider);
+        if (client == null || client.auth.currentUser?.id != widget.uid) {
+          throw StateError('Workspace session changed');
+        }
+        await client.rpc<void>(
+          'set_workspace_photo',
+          params: {
+            'workspace_id': workspace!.id,
+            'workspace_photo': base64Encode(_photo!),
+          },
+        );
+        if (mounted) ref.invalidate(workspacePhotoProvider);
+      } else if (usesSupabase) {
         await ref
             .read(supabaseWorkspaceProvider.notifier)
-            .save(widget.uid, workspace, _name.text, _currency);
+            .save(widget.uid, workspace, _name.text, _currency, photo: _photo);
       } else {
         final controller = ref.read(workspaceControllerProvider);
         if (workspace == null) {
@@ -300,6 +412,12 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
   Widget build(BuildContext context) {
     final s = context.strings;
     final busy = _saving || _created;
+    final canChoosePhoto =
+        widget.usesSupabase && ref.watch(workspacePhotoClientProvider) != null;
+    final savedPhoto = canChoosePhoto && widget.workspace != null
+        ? ref.watch(workspacePhotoProvider)
+        : null;
+    final photo = _photo ?? savedPhoto?.asData?.value;
     return AppCard(
       child: Form(
         key: _form,
@@ -307,20 +425,71 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (widget.workspace == null)
-              Text(s.createWorkspace, style: AppTypography.heading(20)),
-            AppTextField(
-              label: s.privateWorkspaceName,
-              controller: _name,
-              enabled: !busy,
-              validator: (value) {
-                final normalize = widget.usesSupabase
-                    ? normalizeSupabaseWorkspaceName
-                    : normalizeWorkspaceName;
-                return normalize(value ?? '') == null
-                    ? s.privateWorkspaceNameInvalid
-                    : null;
-              },
-            ),
+              Text(s.createWorkspace, style: AppTypography.heading(20))
+            else if (widget.photoOnly) ...[
+              Text(widget.workspace!.name, style: AppTypography.heading(22)),
+              const SizedBox(height: 12),
+            ],
+            if (canChoosePhoto) ...[
+              if (widget.workspace == null) const SizedBox(height: 12),
+              Row(
+                children: [
+                  if (_photo == null)
+                    const CoupleAvatar(size: 64)
+                  else
+                    ClipOval(
+                      child: Image.memory(
+                        _photo!,
+                        width: 64,
+                        height: 64,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppLabel(s.workspacePhoto, color: AppColors.muted),
+                        TextButton(
+                          onPressed: busy || _photoBusy ? null : _pickPhoto,
+                          child: Text(
+                            photo != null
+                                ? s.choosePhoto
+                                : widget.workspace == null
+                                ? s.workspacePhotoAddOptional
+                                : s.workspacePhotoAdd,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (_photoBusy) const AppLoadingIndicator(),
+              if (_photoError case final error?)
+                Semantics(liveRegion: true, child: Text(error))
+              else if (savedPhoto?.hasError == true && _photo == null)
+                TextButton(
+                  onPressed: () => ref.invalidate(workspacePhotoProvider),
+                  child: Text(s.workspacePhotoLoadRetry),
+                ),
+              const SizedBox(height: 16),
+            ],
+            if (!widget.photoOnly)
+              AppTextField(
+                label: s.privateWorkspaceName,
+                controller: _name,
+                enabled: !busy,
+                validator: (value) {
+                  final normalize = widget.usesSupabase
+                      ? normalizeSupabaseWorkspaceName
+                      : normalizeWorkspaceName;
+                  return normalize(value ?? '') == null
+                      ? s.privateWorkspaceNameInvalid
+                      : null;
+                },
+              ),
             const SizedBox(height: 12),
             if (widget.workspace == null || !widget.usesSupabase)
               DropdownButtonFormField<String>(
@@ -342,7 +511,10 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
               widget.workspace == null
                   ? s.privateCreateWorkspace
                   : s.profileSaveChanges,
-              onPressed: busy ? null : _submit,
+              onPressed:
+                  busy || _photoBusy || (widget.photoOnly && _photo == null)
+                  ? null
+                  : _submit,
             ),
             if (busy) const AppLoadingIndicator(),
             if (_error case final error?)

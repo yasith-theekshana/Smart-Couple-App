@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../authentication/application/auth_repository.dart';
 import '../couple/application/partner_invitation_providers.dart';
 import '../couple/application/supabase_workspace_providers.dart';
+import '../couple/application/workspace_photo_provider.dart';
 import '../couple/data/couple_workspace.dart';
 import 'finance_data.dart';
 
@@ -120,6 +121,12 @@ final householdRealtimeProvider = Provider.autoDispose<void>((ref) {
   ]) {
     channel.onBroadcast(event: event, callback: (_) => refreshRecords());
   }
+  channel.onBroadcast(
+    event: 'workspace_photos',
+    callback: (_) {
+      if (ref.mounted) ref.invalidate(workspacePhotoProvider);
+    },
+  );
   // A partner joined, left or was renamed, or the workspace changed: reload
   // the roster and every result that depends on the member seats.
   for (final event in membershipEvents) {

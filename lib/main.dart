@@ -16,6 +16,7 @@ import 'features/couple/application/partner_invitation_providers.dart';
 import 'features/couple/data/partner_invitation_repository.dart';
 import 'features/couple/data/supabase_workspace_repository.dart';
 import 'features/profile/application/supabase_profile_providers.dart';
+import 'features/couple/application/workspace_photo_provider.dart';
 import 'features/profile/data/supabase_profile_repository.dart';
 import 'l10n/app_localizations.dart';
 
@@ -80,6 +81,9 @@ class _SupabaseStartupState extends State<_SupabaseStartup> {
         return ProviderScope(
           overrides: [
             householdClientProvider.overrideWithValue(
+              snapshot.requireData.client,
+            ),
+            workspacePhotoClientProvider.overrideWithValue(
               snapshot.requireData.client,
             ),
             partnerInvitationRepositoryProvider.overrideWith(

@@ -1,4 +1,10 @@
 {
+  "workspacePhoto": "Photo de l’espace",
+  "workspacePhotoAdd": "Ajouter une photo de l’espace",
+  "workspacePhotoAddOptional": "Ajouter une photo (facultatif)",
+  "workspacePhotoError": "Impossible d’ouvrir cette photo. Choisissez une autre image.",
+  "workspacePhotoTooLarge": "Choisissez une image de moins de 512 Ko.",
+  "workspacePhotoLoadRetry": "Réessayer de charger la photo de l’espace",
   "tasksRooms": "Pièces et espaces",
   "tasksLaundry": "Lessive",
   "tasksAddCategory": "Ajouter une catégorie +",

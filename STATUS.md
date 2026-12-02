@@ -783,6 +783,29 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 - **Report.** [TASKS_WEEKLY_TAB_ANALYSIS.md](TASKS_WEEKLY_TAB_ANALYSIS.md) contains workflows, source line references, UI details, limitations and implementation requirements.
 - **Recommended next step.** Agree on local-date defaults, occurrence semantics and shared completion before planning Flutter or Supabase changes.
 
+## 2026-12-02 18:27:16 +05:30 · Production editorial migration
+- Applied only canonical migration 20261129000800_relationship_articles.sql to Supabase project rcloiccaojcbohrfcjxx using an isolated migration directory. The production dry run listed one migration, no seed files and no roles. Vault changes were skipped.
+- Both foundation helpers existed and all target editorial objects were absent before deployment. Canonical and supplemental SQL verification passed against disposable PostgreSQL. No Flutter source, flag or unrelated migration was changed.
+
+### 2026-12-02 SLST — Tasks rollout, profile photos and Android debug startup
+
+- **Tasks production migration.** Applied only `20261202000100_task_categories_and_recurrence.sql` to Supabase project `rcloiccaojcbohrfcjxx`. The new `public.task_categories` table replaced the Data API 404 with the expected anonymous 401. Row-level security, authenticated read access, two category policies and the next-occurrence trigger were verified. A private pre-migration snapshot confirmed that all prior fields on the existing task were preserved.
+- **Tasks UI.** Commits `25433f1` and `eebe9b2` cover the two-step task editor, room categories, assignments, recurrence, and the later filter and delete controls. Weekly filters match the saved room and stay selected until another room or Clear is chosen. Cards expose a delete action with confirmation. The regression test covers filtering, clearing and cancelling deletion. In the signed-in emulator, clearing Bedroom changed the displayed count from one to five, matching Supabase at the time. No tasks were saved under Kitchen at that check.
+- **Profile photos.** The local Flutter implementation adds an optional gallery picker during verified couple workspace setup and an add/replace action under Account → Profile. The picture is private to its owner and also appears on the Home avatar. The Android debug build succeeded, all 80 Flutter tests passed, and static analysis was clean. Disposable database checks covered owner-only access, replacement, the size limit and cleanup when a profile is deleted.
+- **Profile-photo deployment pending.** Production was checked again for this update. Migration `20261202000200_profile_photos.sql` is pending and `public.profile_photos` is absent. The account menu and Profile page opened on the emulator, but photo loading displayed a retry action and the Data API returned HTTP 404. Live photo saving awaits deployment and an authenticated upload check.
+- **Android debug startup.** One launch built and installed successfully, then crashed on Flutter's Impeller rendering thread with a zero maximum texture size and native `SIGSEGV`. A later launch stalled at the Flutter logo with Impeller disabled, with no matching crash in its logs. The latest fresh launch with Impeller disabled reached the signed-in Home screen on `emulator-5554`, with the debugger attached. The cause of the isolated splash stall remains unconfirmed.
+
+  ```powershell
+  flutter run -d emulator-5554 --no-enable-impeller --dart-define-from-file=supabase.local.json
+  ```
+
+## 2026-12-02 19:23:25 +05:30 · Production article language migration
+- Applied only canonical migration 20261202000300_article_language_selection.sql to rcloiccaojcbohrfcjxx after an exact isolated dry run. The live article table had zero rows at preflight. No unrelated migrations, roles, seeds or vault changes were applied.
+- Production verification passed for an English-only draft with the editorial role. The verification draft was rolled back. Mobile reader release and feature flag changes remain pending.
+
+## 2026-12-02 19:43:54 +05:30 · Production article cover storage
+- Applied only 20261202000400_article_cover_storage.sql to rcloiccaojcbohrfcjxx after an isolated dry run. The article-covers bucket was absent at preflight. No unrelated migrations, role, seed, or vault changes were applied.
+
 ### 2026-12-02 19:45 SLST — Welcome page: photo hero layout (owner request)
 
 - **Branch.** `new/uii`, parent `016716d`. The owner chose the "Photo hero" option; colors, the SMARTCOUPLE name and the logo are unchanged.

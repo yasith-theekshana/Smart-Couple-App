@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -145,8 +147,9 @@ class _TestWorkspace implements SupabaseWorkspaceRepository {
   Future<CoupleWorkspace> create(
     AuthSession session,
     String name,
-    String currency,
-  ) async {
+    String currency, {
+    Uint8List? photo,
+  }) async {
     return _workspace = CoupleWorkspace(
       id: 'workspace',
       name: name,
@@ -161,8 +164,9 @@ class _TestWorkspace implements SupabaseWorkspaceRepository {
     AuthSession session,
     CoupleWorkspace workspace,
     String name,
-    String currency,
-  ) async {
+    String currency, {
+    Uint8List? photo,
+  }) async {
     return _workspace = workspace.copyWith(name: name, currency: currency);
   }
 }
@@ -455,7 +459,10 @@ void main() {
     expect(find.text('Account created'), findsNothing);
     // The user created the workspace, so the profile shows the owner badge.
     expect(find.text('AUTHOR OF OUR LOVE STORY'), findsOneWidget);
-    expect(find.text('You wrote the first page of Updated workspace.'), findsOneWidget);
+    expect(
+      find.text('You wrote the first page of Updated workspace.'),
+      findsOneWidget,
+    );
     expect(find.text('Refresh profile'), findsNothing);
     await tester.ensureVisible(find.text('Change password'));
     await tester.tap(find.text('Change password'));

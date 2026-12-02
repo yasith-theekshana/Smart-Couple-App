@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -45,8 +46,9 @@ class SupabaseWorkspaceController extends AsyncNotifier<CoupleWorkspace?> {
     String uid,
     CoupleWorkspace? workspace,
     String name,
-    String currency,
-  ) async {
+    String currency, {
+    Uint8List? photo,
+  }) async {
     final session = ref.read(authSessionProvider).asData?.value;
     if (session?.verified != true ||
         session!.uid != uid ||
@@ -62,11 +64,20 @@ class SupabaseWorkspaceController extends AsyncNotifier<CoupleWorkspace?> {
         ref.read(supabaseAuthFlowProvider).stage == AuthLinkStage.idle;
     try {
       final saved = workspace == null
-          ? await repository.create(session, name, currency)
-          : await repository.update(session, workspace, name, currency);
+          ? await repository.create(session, name, currency, photo: photo)
+          : await repository.update(
+              session,
+              workspace,
+              name,
+              currency,
+              photo: photo,
+            );
       if (stillCurrent()) state = AsyncData(saved);
     } on PostgrestException catch (error) {
-      if (workspace == null && error.code == '23505' && stillCurrent()) {
+      if (workspace == null &&
+          photo == null &&
+          error.code == '23505' &&
+          stillCurrent()) {
         final existing = await repository.load(session);
         if (existing != null && stillCurrent()) {
           state = AsyncData(existing);

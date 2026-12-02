@@ -10,6 +10,7 @@ import '../../authentication/application/auth_controllers.dart';
 import '../../couple/application/partner_invitation_providers.dart';
 import '../../couple/application/supabase_workspace_providers.dart';
 import '../application/supabase_profile_providers.dart';
+import '../../couple/application/workspace_photo_provider.dart';
 
 /// Round couple photo (`rounded-full bg-bgGray border-2 border-gold
 /// shadow-soft`).
@@ -19,23 +20,38 @@ class CoupleAvatar extends ConsumerWidget {
   final double borderWidth;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      border: Border.all(color: AppColors.gold, width: borderWidth),
-      color: AppColors.background,
-      boxShadow: AppShadows.soft,
-    ),
-    child: ClipOval(
-      child: ref.watch(profilePhotoProvider)
-          ? Image.asset('assets/images/couple.jpg', fit: BoxFit.cover)
-          : const Center(
-              child: FaIcon(FontAwesomeIcons.solidHeart, color: AppColors.navy),
-            ),
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final client = ref.watch(workspacePhotoClientProvider);
+    final photo = client == null
+        ? null
+        : ref.watch(workspacePhotoProvider).asData?.value;
+    const placeholder = Center(
+      child: FaIcon(FontAwesomeIcons.solidHeart, color: AppColors.navy),
+    );
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: AppColors.gold, width: borderWidth),
+        color: AppColors.background,
+        boxShadow: AppShadows.soft,
+      ),
+      child: ClipOval(
+        child: photo != null
+            ? Image.memory(
+                photo,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => placeholder,
+              )
+            : client == null && ref.watch(profilePhotoProvider)
+            ? Image.asset('assets/images/couple.jpg', fit: BoxFit.cover)
+            : placeholder,
+      ),
+    );
+  }
 }
 
 /// Production profile sheet in the original layout: couple photo, names,

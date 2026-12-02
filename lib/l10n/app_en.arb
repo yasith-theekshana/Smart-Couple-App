@@ -1,4 +1,10 @@
 {
+  "workspacePhoto": "Workspace photo",
+  "workspacePhotoAdd": "Add workspace photo",
+  "workspacePhotoAddOptional": "Add photo (optional)",
+  "workspacePhotoError": "Could not open this photo. Choose another image.",
+  "workspacePhotoTooLarge": "Choose an image under 512 KB.",
+  "workspacePhotoLoadRetry": "Retry loading workspace photo",
   "tasksRooms": "Rooms & areas",
   "tasksLaundry": "Laundry",
   "tasksAddCategory": "Add category +",
