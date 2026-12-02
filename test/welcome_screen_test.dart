@@ -1,26 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_couple/app/theme/app_theme.dart';
 import 'package:smart_couple/features/authentication/presentation/auth_screens.dart';
 import 'package:smart_couple/l10n/app_localizations.dart';
 
-Future<void> _pump(WidgetTester tester, Size size) async {
+Future<void> _pump(
+  WidgetTester tester,
+  Size size, {
+  Widget home = const WelcomeScreen(),
+}) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light,
-      locale: const Locale('en'),
-      supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      home: const WelcomeScreen(),
+    ProviderScope(
+      child: MaterialApp(
+        theme: AppTheme.light,
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: home,
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -44,6 +51,30 @@ void main() {
         final bottom = tester.getBottomLeft(find.text('CREATE ACCOUNT')).dy;
         expect(bottom, lessThan(size.height));
       }
+    });
+  }
+
+  for (final (name, size) in [
+    ('small phone', const Size(320, 568)),
+    ('tall phone', const Size(412, 915)),
+  ]) {
+    testWidgets('Log in page fits a $name', (tester) async {
+      await _pump(tester, size, home: const AuthFormScreen(AuthMode.login));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Log in'), findsOneWidget); // Title.
+      expect(find.text('LOG IN'), findsOneWidget); // Button.
+      expect(find.text('No account yet?'), findsOneWidget);
+      expect(find.text('Create account'), findsOneWidget);
+      expect(find.text('Forgot password?'), findsOneWidget);
+    });
+
+    testWidgets('Create account page fits a $name', (tester) async {
+      await _pump(tester, size, home: const AuthFormScreen(AuthMode.register));
+      expect(tester.takeException(), isNull);
+      expect(find.text('CREATE ACCOUNT'), findsOneWidget);
+      expect(find.text('Already have an account?'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Language'), findsOneWidget);
+      expect(find.byType(TextFormField), findsNWidgets(4));
     });
   }
 }

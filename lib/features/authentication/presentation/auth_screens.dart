@@ -283,116 +283,155 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
       AuthMode.reset => s.resetPassword,
       AuthMode.newPassword => s.authNewPassword,
     };
+    final subtitle = switch (widget.mode) {
+      AuthMode.login => s.authLoginSubtitle,
+      AuthMode.register => s.authRegisterSubtitle,
+      AuthMode.reset || AuthMode.newPassword => null,
+    };
+    // Same family as the welcome page: a short photo header that fades into
+    // the page, the logo and the title, then the form directly on the page.
     return Scaffold(
-      body: AppPage(
-        children: [
-          AppHeader(
-            title: title,
-            back: !recovering,
-            onBack: () => context.go(
-              widget.mode == AuthMode.reset ? '/login' : '/welcome',
+      body: SingleChildScrollView(
+        padding: EdgeInsets.only(
+          bottom: 24 + MediaQuery.paddingOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _AuthHero(
+              title: title,
+              subtitle: subtitle,
+              onBack: recovering
+                  ? null
+                  : () => context.go(
+                      widget.mode == AuthMode.reset ? '/login' : '/welcome',
+                    ),
             ),
-          ),
-          AppCard(
-            border: AppColors.gold,
-            child: Form(
-              key: _form,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (widget.mode == AuthMode.register) ...[
-                    AppTextField(
-                      label: s.username,
-                      controller: _name,
-                      enabled: !_busy,
-                      validator: (value) => requiredText(context, value),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (!recovering)
-                    AppTextField(
-                      label: s.email,
-                      controller: _email,
-                      enabled: !_busy,
-                      keyboard: TextInputType.emailAddress,
-                      validator: (value) => emailError(context, value),
-                    ),
-                  if (widget.mode != AuthMode.reset) ...[
-                    const SizedBox(height: 12),
-                    AppTextField(
-                      label: s.password,
-                      controller: _password,
-                      enabled: !_busy,
-                      obscure: !_showPassword,
-                      suffixIcon: _visibility(
-                        _showPassword,
-                        () => setState(() => _showPassword = !_showPassword),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Form(
+                key: _form,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.mode == AuthMode.register) ...[
+                      AppTextField(
+                        label: s.username,
+                        controller: _name,
+                        enabled: !_busy,
+                        validator: (value) => requiredText(context, value),
                       ),
-                      validator: (value) => (value?.isEmpty ?? true)
-                          ? requiredText(context, null)
-                          : needsConfirmation && value!.length < 8
-                          ? s.shortPassword
-                          : null,
-                    ),
-                  ],
-                  if (needsConfirmation) ...[
-                    const SizedBox(height: 12),
-                    AppTextField(
-                      label: s.confirmPassword,
-                      controller: _confirmation,
-                      enabled: !_busy,
-                      obscure: !_showConfirmation,
-                      suffixIcon: _visibility(
-                        _showConfirmation,
-                        () => setState(
-                          () => _showConfirmation = !_showConfirmation,
+                      const SizedBox(height: 12),
+                    ],
+                    if (!recovering)
+                      AppTextField(
+                        label: s.email,
+                        controller: _email,
+                        enabled: !_busy,
+                        keyboard: TextInputType.emailAddress,
+                        validator: (value) => emailError(context, value),
+                      ),
+                    if (widget.mode != AuthMode.reset) ...[
+                      const SizedBox(height: 12),
+                      AppTextField(
+                        label: s.password,
+                        controller: _password,
+                        enabled: !_busy,
+                        obscure: !_showPassword,
+                        suffixIcon: _visibility(
+                          _showPassword,
+                          () => setState(() => _showPassword = !_showPassword),
                         ),
+                        validator: (value) => (value?.isEmpty ?? true)
+                            ? requiredText(context, null)
+                            : needsConfirmation && value!.length < 8
+                            ? s.shortPassword
+                            : null,
                       ),
-                      validator: (value) =>
-                          requiredText(context, value) ??
-                          (value != _password.text ? s.passwordMismatch : null),
-                    ),
+                    ],
+                    if (needsConfirmation) ...[
+                      const SizedBox(height: 12),
+                      AppTextField(
+                        label: s.confirmPassword,
+                        controller: _confirmation,
+                        enabled: !_busy,
+                        obscure: !_showConfirmation,
+                        suffixIcon: _visibility(
+                          _showConfirmation,
+                          () => setState(
+                            () => _showConfirmation = !_showConfirmation,
+                          ),
+                        ),
+                        validator: (value) =>
+                            requiredText(context, value) ??
+                            (value != _password.text
+                                ? s.passwordMismatch
+                                : null),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    AppButton(title, onPressed: _busy ? null : _submit),
+                    if (widget.mode == AuthMode.register)
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => context.push('/language'),
+                        child: Text(s.language),
+                      ),
+                    if (_busy) const AppLoadingIndicator(),
+                    if (_error != null)
+                      _AuthMessage(_authError(s, _error!), isError: true),
+                    if (widget.mode == AuthMode.login &&
+                        authFlow.stage == AuthLinkStage.passwordChanged)
+                      _AuthMessage(s.authPasswordUpdated),
+                    if (recovering)
+                      TextButton(
+                        onPressed: _busy ? null : _cancelRecovery,
+                        child: Text(s.cancel),
+                      ),
+                    if (_resetRequested)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(s.resetSent, textAlign: TextAlign.center),
+                      ),
+                    if (widget.mode == AuthMode.reset)
+                      TextButton(
+                        onPressed: _busy ? null : () => context.go('/login'),
+                        child: Text(s.login),
+                      ),
+                    if (widget.mode == AuthMode.login)
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => context.push('/forgot-password'),
+                        child: Text(s.forgotPassword),
+                      ),
+                    // Switch between Log in and Create account.
+                    if (widget.mode == AuthMode.login ||
+                        widget.mode == AuthMode.register) ...[
+                      const SizedBox(height: 16),
+                      _SwitchLink(
+                        question: widget.mode == AuthMode.login
+                            ? s.authNoAccount
+                            : s.authHaveAccount,
+                        action: widget.mode == AuthMode.login
+                            ? s.register
+                            : s.login,
+                        onTap: _busy
+                            ? null
+                            : () => context.go(
+                                widget.mode == AuthMode.login
+                                    ? '/register'
+                                    : '/login',
+                              ),
+                      ),
+                    ],
                   ],
-                  const SizedBox(height: 16),
-                  AppButton(title, onPressed: _busy ? null : _submit),
-                  if (widget.mode == AuthMode.register)
-                    TextButton(
-                      onPressed: _busy ? null : () => context.push('/language'),
-                      child: Text(s.language),
-                    ),
-                  if (_busy) const AppLoadingIndicator(),
-                  if (_error != null)
-                    _AuthMessage(_authError(s, _error!), isError: true),
-                  if (widget.mode == AuthMode.login &&
-                      authFlow.stage == AuthLinkStage.passwordChanged)
-                    _AuthMessage(s.authPasswordUpdated),
-                  if (recovering)
-                    TextButton(
-                      onPressed: _busy ? null : _cancelRecovery,
-                      child: Text(s.cancel),
-                    ),
-                  if (_resetRequested)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(s.resetSent, textAlign: TextAlign.center),
-                    ),
-                  if (widget.mode == AuthMode.reset)
-                    TextButton(
-                      onPressed: _busy ? null : () => context.go('/login'),
-                      child: Text(s.login),
-                    ),
-                  if (widget.mode == AuthMode.login)
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => context.push('/forgot-password'),
-                      child: Text(s.forgotPassword),
-                    ),
-                ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -407,6 +446,158 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
+}
+
+/// Photo header of the auth forms: the couple photo fading into the page,
+/// a back button, the SmartCouple logo overlapping the fade, the title and an
+/// optional subtitle.
+class _AuthHero extends StatelessWidget {
+  const _AuthHero({required this.title, this.subtitle, this.onBack});
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final background = Theme.of(context).scaffoldBackgroundColor;
+    final screen = MediaQuery.sizeOf(context).height;
+    final top = MediaQuery.paddingOf(context).top;
+    final photoHeight = (screen * 0.26).clamp(170.0, 250.0) + top;
+    return Column(
+      children: [
+        SizedBox(
+          height: photoHeight,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(
+                'assets/images/couple.jpg',
+                fit: BoxFit.cover,
+                alignment: const Alignment(0, -0.3),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, 0.5, 1],
+                    colors: [
+                      background.withValues(alpha: 0),
+                      background.withValues(alpha: 0.2),
+                      background,
+                    ],
+                  ),
+                ),
+              ),
+              if (onBack != null)
+                Positioned(
+                  top: top + 12,
+                  left: 16,
+                  child: Tooltip(
+                    message: MaterialLocalizations.of(context)
+                        .backButtonTooltip,
+                    child: Pressable(
+                      onTap: onBack,
+                      semanticLabel: MaterialLocalizations.of(context)
+                          .backButtonTooltip,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.paper.withValues(alpha: 0.9),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.goldA(0.4)),
+                          boxShadow: AppShadows.soft,
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.chevron_left,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Transform.translate(
+          offset: const Offset(0, -40),
+          child: Column(
+            children: [
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0x1a000000),
+                      blurRadius: 8,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: AppLogo(size: 56),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: AppTypography.heading(28),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                width: 40,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: AppColors.gold,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Text(
+                    subtitle!,
+                    textAlign: TextAlign.center,
+                    style: AppTypography.body(12, AppColors.gray400),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// "No account yet? CREATE ACCOUNT" / "Already have an account? LOG IN".
+class _SwitchLink extends StatelessWidget {
+  const _SwitchLink({
+    required this.question,
+    required this.action,
+    required this.onTap,
+  });
+  final String question;
+  final String action;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Text(question, style: AppTypography.body(12, AppColors.gray400)),
+      TextButton(
+        onPressed: onTap,
+        child: Text(
+          action,
+          style: AppTypography.body(12, AppColors.gold, FontWeight.w700),
+        ),
+      ),
+    ],
+  );
 }
 
 class VerifyEmailScreen extends ConsumerStatefulWidget {

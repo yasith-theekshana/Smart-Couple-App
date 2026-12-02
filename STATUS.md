@@ -799,3 +799,18 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   - Checked on `emulator-5554` through a temporary preview entry point (`tool/welcome_preview.dart`, deleted afterwards), so the signed-in production session was not signed out for the check.
 - **Repository note.** This commit contains only `auth_screens.dart`, `test/welcome_screen_test.dart` and this entry. Another session's uncommitted changes (workspace and profile photos, article migrations `20261202000200`–`0400`, `main.dart`, `pubspec`, `web/` and its STATUS entries) were left untouched and uncommitted.
 - **Emulator.** After reinstalling the production build (built from the shared working tree, so it includes the other session's uncommitted code), the app opened on the sign-in page: the saved production session is no longer present. The cause is unconfirmed (the other session also uses this emulator and changed startup code). The owner needs to sign in again.
+
+### 2026-12-02 19:51 SLST — Log in and Create account pages restyled like the welcome page (owner request)
+
+- **Branch.** `new/uii`, parent `61faad5`. Colors, name and logo are unchanged; no authentication logic, validation, navigation target or error handling changed.
+- **Change** (`AuthFormScreen` in `auth_screens.dart`, all four modes).
+  - The gold-bordered card and plain header are replaced by `_AuthHero`: the couple photo (26% of the height, 170–250 px plus the status bar) fading into the page, a round white back button, the SmartCouple logo overlapping the fade, the Playfair title, a gold bar and a subtitle for Log in and Create account.
+  - The form sits directly on the page.
+  - New `_SwitchLink` under Log in ("No account yet? Create account") and Create account ("Already have an account? Log in").
+  - The Language text button on Create account and Forgot password on Log in are kept.
+- **Strings** (English and French): `authLoginSubtitle`, `authRegisterSubtitle`, `authNoAccount`, `authHaveAccount`.
+- **Tests.** `test/welcome_screen_test.dart` gains Log in and Create account on 320 × 568 and 412 × 915 (no overflow, title, button, switch link, Forgot password or Language, 4 fields).
+- **Verification.**
+  - `flutter analyze`: no issues. `flutter test`: all passed, including the existing registration and login flow tests.
+  - On `emulator-5554` (production build, signed out), the French Connexion and Inscription pages rendered in the new layout, and the switch link opened Inscription. No account was created or signed in.
+- **Repository note.** Only `auth_screens.dart`, `test/welcome_screen_test.dart`, these four `.arb` keys and this entry are committed. The other session's uncommitted `.arb` keys, STATUS entries and files stay uncommitted.
