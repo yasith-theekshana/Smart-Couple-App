@@ -562,5 +562,13 @@
   "financeCredit": "Les paiements dépassent la dette : {payee} rend {amount} à {payer}.",
   "financeUtilization": "Utilisé",
   "financeRemaining": "Restant",
-  "financeOwesTo": "{debtor} doit à {creditor}"
+  "financeOwesTo": "{debtor} doit à {creditor}",
+  "articleMinutes": "{minutes} min",
+  "@articleMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  }
 }

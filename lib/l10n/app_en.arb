@@ -677,5 +677,13 @@
         "type": "String"
       }
     }
+  },
+  "articleMinutes": "{minutes} min",
+  "@articleMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
   }
 }

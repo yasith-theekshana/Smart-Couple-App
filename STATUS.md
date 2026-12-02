@@ -858,3 +858,11 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   - `flutter analyze`: no issues. `flutter test`: 86/86 (shared working tree).
   - **Not checked on the emulator:** the emulator is signed out, and the agent has no password to sign in.
 - **Repository note.** `profile_screen.dart` is committed whole and therefore also carries the other session's small spacing change before the account card; its hiding of the initials avatar is superseded by the new header. Only my keys were staged in the `.arb` files and only my assertions in `supabase_auth_test.dart`; the other session's remaining uncommitted work is untouched.
+- Live verification passed: the authenticated editorial user uploaded a test PNG, its public URL returned the expected bytes and image type, and the temporary object was removed through Storage. No article records were changed.
+
+## 2026-12-02 · Articles connected in the normal build
+- **Change.** `ENABLE_RELATIONSHIP_ARTICLES` now defaults to on, so the dashboard shows the newest published article under "View all" and `/articles` and `/articles/:id` read production `relationship_articles` (migrations `0800`, `0300`, `0400` are already deployed). The flag can still be set to `false`.
+- **Design.** Library rows show the estimated reading time ("5 min · Read", 200 words per minute from the article body in the reader's language with the existing French/English fallback) instead of the publication date; the newest article has a stronger gold outline. The reader's meta line shows the reading time beside the date. New string `articleMinutes` (EN/FR).
+- **Data.** The library query now also selects `content_fr` and `content_en` to measure reading time, then drops the bodies from memory. No migration.
+- **Tests.** `flutter analyze`: no issues. `flutter test`: 86/86 plus the new `test/article_reading_time_test.dart` (2/2).
+  - **Emulator.** Debug APK installed on `emulator-5554` against production: the dashboard showed the published article card under "View all", and the library showed it with "3 min · Read" and the gold outline. The reader was not opened.

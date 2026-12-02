@@ -11,9 +11,41 @@ import '../../couple/application/partner_invitation_providers.dart';
 import '../../household/household_data.dart';
 import 'article_cards.dart';
 
+/// Published articles are read from Supabase in the normal build. Pass
+/// `--dart-define=ENABLE_RELATIONSHIP_ARTICLES=false` to hide them.
 const relationshipArticlesEnabled = bool.fromEnvironment(
   'ENABLE_RELATIONSHIP_ARTICLES',
+  defaultValue: true,
 );
+
+const _wordsPerMinute = 200;
+
+/// Estimated reading minutes for Markdown [content], or null when empty.
+int? readingMinutes(String? content) {
+  if (content == null || content.trim().isEmpty) return null;
+  final words = content
+      .replaceAll(RegExp(r'[#>*_`\[\]()!]'), ' ')
+      .split(RegExp(r'\s+'))
+      .where((word) => word.isNotEmpty)
+      .length;
+  return (words / _wordsPerMinute).ceil().clamp(1, 999);
+}
+
+/// Adds `reading_minutes_fr` and `reading_minutes_en` to each row and, for
+/// the library, drops the article bodies once they have been measured.
+List<Map<String, dynamic>> _withReadingTime(
+  List<Map<String, dynamic>> rows, {
+  required bool keepContent,
+}) => [
+  for (final row in rows)
+    {
+      for (final entry in row.entries)
+        if (keepContent || !entry.key.startsWith('content_'))
+          entry.key: entry.value,
+      'reading_minutes_fr': readingMinutes(row['content_fr'] as String?),
+      'reading_minutes_en': readingMinutes(row['content_en'] as String?),
+    },
+];
 
 final publishedArticlesProvider = FutureProvider.autoDispose
     .family<List<Map<String, dynamic>>, String?>((ref, articleId) async {
@@ -23,7 +55,7 @@ final publishedArticlesProvider = FutureProvider.autoDispose
         return const [];
       }
       if (articleId != null) {
-        return client!
+        final rows = await client!
             .from('relationship_articles')
             .select(
               'id,title_fr,title_en,summary_fr,summary_en,content_fr,content_en,category,cover_image_url,published_at',
@@ -31,19 +63,20 @@ final publishedArticlesProvider = FutureProvider.autoDispose
             .eq('status', 'published')
             .eq('id', articleId)
             .limit(1);
+        return _withReadingTime(rows, keepContent: true);
       }
       final articles = <Map<String, dynamic>>[];
       for (var offset = 0; ; offset += 100) {
         final page = await client!
             .from('relationship_articles')
             .select(
-              'id,title_fr,title_en,summary_fr,summary_en,category,cover_image_url,published_at',
+              'id,title_fr,title_en,summary_fr,summary_en,content_fr,content_en,category,cover_image_url,published_at',
             )
             .eq('status', 'published')
             .order('published_at', ascending: false)
             .order('id')
             .range(offset, offset + 99);
-        articles.addAll(page);
+        articles.addAll(_withReadingTime(page, keepContent: false));
         if (page.length < 100) return articles;
       }
     }, retry: (_, _) => null);
@@ -57,6 +90,19 @@ String articleText(Map<String, dynamic> article, String field, String locale) {
     return preferredText;
   }
   return article['${field}_$fallback'] as String? ?? '';
+}
+
+/// Reading minutes in the reader's language, falling back like [articleText].
+int? articleReadingMinutes(Map<String, dynamic> article, String locale) {
+  final preferred = locale == 'en' ? 'en' : 'fr';
+  final fallback = preferred == 'en' ? 'fr' : 'en';
+  return article['reading_minutes_$preferred'] as int? ??
+      article['reading_minutes_$fallback'] as int?;
+}
+
+String _readingTime(Map<String, dynamic> article, BuildContext context) {
+  final minutes = articleReadingMinutes(article, context.languageCode);
+  return minutes == null ? '' : context.strings.articleMinutes(minutes);
 }
 
 String _publishedDate(Map<String, dynamic> article, BuildContext context) {
@@ -177,16 +223,17 @@ class _PublishedArticleLibraryState
                         message: s.householdNoArticles,
                         faIcon: FontAwesomeIcons.bookOpen,
                       ),
-                    for (final article in articles)
+                    for (final (index, article) in articles.indexed)
                       if (category == null || article['category'] == category)
                         ArticleListTile(
+                          highlighted: index == 0,
                           title: articleText(
                             article,
                             'title',
                             context.languageCode,
                           ),
                           category: article['category'] as String,
-                          meta: _publishedDate(article, context),
+                          meta: _readingTime(article, context),
                           image: articleCoverImage(
                             article['cover_image_url'] as String?,
                           ),
@@ -318,7 +365,9 @@ class PublishedArticleDetail extends ConsumerWidget {
                                   child: Row(
                                     children: [
                                       AppLabel(
-                                        s.articleReading,
+                                        _readingTime(article, context).isEmpty
+                                            ? s.articleReading
+                                            : '${_readingTime(article, context)} · ${s.read}',
                                         color: AppColors.gray400,
                                         size: 10,
                                       ),

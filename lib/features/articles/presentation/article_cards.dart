@@ -183,11 +183,15 @@ class ArticleListTile extends StatelessWidget {
     required this.meta,
     required this.onTap,
     this.image,
+    this.highlighted = false,
     super.key,
   });
   final String title;
   final String category;
   final String meta;
+
+  /// Newest article: a stronger gold outline, as in the reference library.
+  final bool highlighted;
   final ImageProvider? image;
   final VoidCallback onTap;
 
@@ -203,7 +207,10 @@ class ArticleListTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.paper,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.goldA(0.1), width: 2),
+          border: Border.all(
+            color: AppColors.goldA(highlighted ? 0.35 : 0.1),
+            width: 2,
+          ),
           boxShadow: AppShadows.soft,
         ),
         child: Row(
@@ -232,19 +239,21 @@ class ArticleListTile extends StatelessWidget {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      AppLabel(meta, color: AppColors.gray400, size: 9),
-                      const SizedBox(width: 8),
-                      Container(
-                        width: 4,
-                        height: 4,
-                        decoration: const BoxDecoration(
-                          color: AppColors.gold,
-                          shape: BoxShape.circle,
+                      if (meta.isNotEmpty) ...[
+                        AppLabel(meta, color: AppColors.gray400, size: 9),
+                        const SizedBox(width: 8),
+                        Container(
+                          width: 4,
+                          height: 4,
+                          decoration: const BoxDecoration(
+                            color: AppColors.gold,
+                            shape: BoxShape.circle,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
+                        const SizedBox(width: 8),
+                      ],
                       AppLabel(
-                        context.languageCode == 'fr' ? 'Lire' : 'Read',
+                        context.strings.read,
                         color: AppColors.gray400,
                         size: 9,
                       ),
