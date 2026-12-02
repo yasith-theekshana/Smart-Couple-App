@@ -782,3 +782,20 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 - **Verification.** Headless Chromium covered navigation, filtering, completion, create, edit prefill and cancel, deletion and refresh using disposable prototype state. Date arithmetic was checked under Asia/Colombo, Europe/Paris and America/Los_Angeles.
 - **Report.** [TASKS_WEEKLY_TAB_ANALYSIS.md](TASKS_WEEKLY_TAB_ANALYSIS.md) contains workflows, source line references, UI details, limitations and implementation requirements.
 - **Recommended next step.** Agree on local-date defaults, occurrence semantics and shared completion before planning Flutter or Supabase changes.
+
+### 2026-12-02 19:45 SLST — Welcome page: photo hero layout (owner request)
+
+- **Branch.** `new/uii`, parent `016716d`. The owner chose the "Photo hero" option; colors, the SMARTCOUPLE name and the logo are unchanged.
+- **Change** (`WelcomeScreen` in `auth_screens.dart`).
+  - The couple photo fills about 55% of the screen height edge to edge (220–520 px) and fades into the page background.
+  - The unchanged `BrandMark` (logo, SMART/COUPLE, gold bar, tagline, splash animation) overlaps the end of the fade.
+  - Log in and Create account are anchored at the bottom above the safe area.
+  - Language is a white pill with a globe icon over the photo, top right.
+  - The layout fills tall screens and scrolls on short ones.
+- **Asset note.** `assets/images/couple.jpg` is only 200 × 300 px, so it looks soft at full width. A replacement of about 1080 × 1350 px or more would make it sharp; the file was not changed.
+- **Tests.** New `test/welcome_screen_test.dart`: 320 × 568 and 412 × 915 without overflow; brand, both buttons and Language present; on the tall phone the buttons are visible without scrolling.
+- **Verification.**
+  - `flutter analyze`: no issues. `flutter test`: 82/82 (the working tree also contains another session's uncommitted work).
+  - Checked on `emulator-5554` through a temporary preview entry point (`tool/welcome_preview.dart`, deleted afterwards), so the signed-in production session was not signed out for the check.
+- **Repository note.** This commit contains only `auth_screens.dart`, `test/welcome_screen_test.dart` and this entry. Another session's uncommitted changes (workspace and profile photos, article migrations `20261202000200`–`0400`, `main.dart`, `pubspec`, `web/` and its STATUS entries) were left untouched and uncommitted.
+- **Emulator.** After reinstalling the production build (built from the shared working tree, so it includes the other session's uncommitted code), the app opened on the sign-in page: the saved production session is no longer present. The cause is unconfirmed (the other session also uses this emulator and changed startup code). The owner needs to sign in again.

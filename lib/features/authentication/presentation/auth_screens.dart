@@ -55,45 +55,144 @@ class SplashScreen extends StatelessWidget {
   );
 }
 
+/// Welcome page, photo hero layout: the couple photo fills the top of the
+/// screen edge to edge and fades into the page; the unchanged brand lock-up
+/// (logo, SMARTCOUPLE, gold bar, tagline) sits on the fade, and the two
+/// actions are anchored at the bottom. Language is a pill over the photo.
+/// Fills the screen on tall phones and scrolls on short ones.
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
+    final background = Theme.of(context).scaffoldBackgroundColor;
+    final padding = MediaQuery.paddingOf(context);
     return Scaffold(
-      body: AppPage(
-        children: [
-          const SizedBox(height: 32),
-          const BrandMark(animate: true),
-          const SizedBox(height: 32),
-          Container(
-            height: 170,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: AppColors.gold, width: 2),
-              boxShadow: AppShadows.soft,
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Image.asset('assets/images/couple.jpg', fit: BoxFit.cover),
-          ),
-          const SizedBox(height: 32),
-          AppButton(s.login, onPressed: () => context.push('/login')),
-          const SizedBox(height: 12),
-          AppButton(
-            s.register,
-            outlined: true,
-            onPressed: () => context.push('/register'),
-          ),
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: () => context.push('/language'),
-            child: Text(s.language),
-          ),
-        ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final photoHeight = (constraints.maxHeight * 0.55).clamp(
+            220.0,
+            520.0,
+          );
+          return Stack(
+            children: [
+              SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          height: photoHeight,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.asset(
+                                'assets/images/couple.jpg',
+                                fit: BoxFit.cover,
+                                alignment: const Alignment(0, -0.2),
+                              ),
+                              // Soft fade from the photo into the page.
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    stops: const [0, 0.55, 1],
+                                    colors: [
+                                      background.withValues(alpha: 0),
+                                      background.withValues(alpha: 0.15),
+                                      background,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        // The lock-up overlaps the end of the fade.
+                        Transform.translate(
+                          offset: const Offset(0, -56),
+                          child: const BrandMark(animate: true),
+                        ),
+                        const Spacer(),
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            24,
+                            0,
+                            24,
+                            24 + padding.bottom,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              AppButton(
+                                s.login,
+                                onPressed: () => context.push('/login'),
+                              ),
+                              const SizedBox(height: 12),
+                              AppButton(
+                                s.register,
+                                outlined: true,
+                                onPressed: () => context.push('/register'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: padding.top + 12,
+                right: 16,
+                child: _LanguagePill(
+                  label: s.language,
+                  onTap: () => context.push('/language'),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
+}
+
+/// Small white pill over the photo that opens the language picker.
+class _LanguagePill extends StatelessWidget {
+  const _LanguagePill({required this.label, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    onTap: onTap,
+    semanticLabel: label,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.paper.withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.goldA(0.4)),
+        boxShadow: AppShadows.soft,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.language, size: 14, color: AppColors.navy),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: AppTypography.body(11, AppColors.navy, FontWeight.w700),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 enum AuthMode { login, register, reset, newPassword }
