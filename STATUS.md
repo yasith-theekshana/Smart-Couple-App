@@ -814,3 +814,11 @@ Objective: preserve the approved baseline and verify the first workspace currenc
   - `flutter analyze`: no issues. `flutter test`: all passed, including the existing registration and login flow tests.
   - On `emulator-5554` (production build, signed out), the French Connexion and Inscription pages rendered in the new layout, and the switch link opened Inscription. No account was created or signed in.
 - **Repository note.** Only `auth_screens.dart`, `test/welcome_screen_test.dart`, these four `.arb` keys and this entry are committed. The other session's uncommitted `.arb` keys, STATUS entries and files stay uncommitted.
+
+### 2026-12-02 19:56 SLST — Log in and Create account: photo removed (owner request)
+
+- **Branch.** `new/uii`, parent `820b8c2`.
+- **Change.** `_AuthHero` no longer shows the couple photo or its fade on any auth form (Log in, Create account, Forgot password, New password). It keeps the round back button at the top left, the SmartCouple logo, the Playfair title, the gold bar, the subtitle and the switch link. The welcome page keeps its photo. No colors, logic or text changed.
+- **Tests.** `test/welcome_screen_test.dart` now also asserts that the logo is the only image on Log in and Create account. `flutter analyze`: no issues. `flutter test`: all passed (86 in the shared working tree).
+- **Emulator.** On `emulator-5554` (production build, signed out), Connexion and Inscription rendered without the photo; Inscription now fits on one screen. Nothing was submitted.
+- **Repository note.** Only `auth_screens.dart`, the test and this entry are committed; the other session's uncommitted work is untouched.

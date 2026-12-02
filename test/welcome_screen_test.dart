@@ -66,6 +66,8 @@ void main() {
       expect(find.text('No account yet?'), findsOneWidget);
       expect(find.text('Create account'), findsOneWidget);
       expect(find.text('Forgot password?'), findsOneWidget);
+      // No photo: the only image is the logo.
+      expect(find.byType(Image), findsOneWidget);
     });
 
     testWidgets('Create account page fits a $name', (tester) async {
@@ -75,6 +77,7 @@ void main() {
       expect(find.text('Already have an account?'), findsOneWidget);
       expect(find.widgetWithText(TextButton, 'Language'), findsOneWidget);
       expect(find.byType(TextFormField), findsNWidgets(4));
+      expect(find.byType(Image), findsOneWidget); // Logo only, no photo.
     });
   }
 }

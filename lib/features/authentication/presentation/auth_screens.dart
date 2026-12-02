@@ -448,9 +448,8 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
   }
 }
 
-/// Photo header of the auth forms: the couple photo fading into the page,
-/// a back button, the SmartCouple logo overlapping the fade, the title and an
-/// optional subtitle.
+/// Header of the auth forms: a back button, the SmartCouple logo, the title
+/// with the gold bar and an optional subtitle. No photo.
 class _AuthHero extends StatelessWidget {
   const _AuthHero({required this.title, this.subtitle, this.onBack});
   final String title;
@@ -459,70 +458,46 @@ class _AuthHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background = Theme.of(context).scaffoldBackgroundColor;
-    final screen = MediaQuery.sizeOf(context).height;
     final top = MediaQuery.paddingOf(context).top;
-    final photoHeight = (screen * 0.26).clamp(170.0, 250.0) + top;
+    final back = MaterialLocalizations.of(context).backButtonTooltip;
     return Column(
       children: [
-        SizedBox(
-          height: photoHeight,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Image.asset(
-                'assets/images/couple.jpg',
-                fit: BoxFit.cover,
-                alignment: const Alignment(0, -0.3),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0, 0.5, 1],
-                    colors: [
-                      background.withValues(alpha: 0),
-                      background.withValues(alpha: 0.2),
-                      background,
-                    ],
-                  ),
-                ),
-              ),
-              if (onBack != null)
-                Positioned(
-                  top: top + 12,
-                  left: 16,
-                  child: Tooltip(
-                    message: MaterialLocalizations.of(context)
-                        .backButtonTooltip,
-                    child: Pressable(
-                      onTap: onBack,
-                      semanticLabel: MaterialLocalizations.of(context)
-                          .backButtonTooltip,
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.paper.withValues(alpha: 0.9),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: AppColors.goldA(0.4)),
-                          boxShadow: AppShadows.soft,
-                        ),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.chevron_left,
-                          color: AppColors.navy,
+        Padding(
+          padding: EdgeInsets.fromLTRB(16, top + 12, 16, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              height: 40,
+              child: onBack == null
+                  ? null
+                  : Tooltip(
+                      message: back,
+                      child: Pressable(
+                        onTap: onBack,
+                        semanticLabel: back,
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.paper,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppColors.goldA(0.4)),
+                            boxShadow: AppShadows.soft,
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.chevron_left,
+                            color: AppColors.navy,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-            ],
+            ),
           ),
         ),
-        Transform.translate(
-          offset: const Offset(0, -40),
+        const SizedBox(height: 24),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 32),
           child: Column(
             children: [
               const DecoratedBox(
