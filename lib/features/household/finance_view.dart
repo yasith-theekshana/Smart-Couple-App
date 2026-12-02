@@ -100,7 +100,10 @@ class _FinanceViewState extends ConsumerState<FinanceView> {
         ref.watch(workspacePeopleProvider).asData?.value ??
         const <WorkspacePerson>[];
     final locale = Localizations.localeOf(context).toLanguageTag();
-    final warnings = _budgetWarnings(state.hasError ? null : overview, locale);
+    final warnings = _budgetWarnings(
+      state.hasError || overview?.month != _month ? null : overview,
+      locale,
+    );
 
     return Scaffold(
       body: AppPage(
@@ -112,7 +115,9 @@ class _FinanceViewState extends ConsumerState<FinanceView> {
                 : IconButton(
                     tooltip: s.financeBudgetWarnings,
                     color: AppColors.error,
-                    icon: const Icon(Icons.error, size: 26),
+                    icon: AppMotion.reduced(context)
+                        ? const Icon(Icons.error, size: 26)
+                        : const _PulsingWarningIcon(),
                     onPressed: () => _showBudgetWarnings(warnings),
                   ),
           ),
@@ -204,18 +209,60 @@ class _FinanceViewState extends ConsumerState<FinanceView> {
     final s = context.strings;
     await showAppDialog<void>(
       context: context,
-      builder: (dialogContext) => AppDialog(
-        title: s.financeBudgetWarnings,
-        icon: FontAwesomeIcons.circleExclamation,
-        accentColor: AppColors.error,
+      backdropBlur: 3,
+      backdropOpacity: 0.18,
+      builder: (dialogContext) => AlertDialog(
+        constraints: const BoxConstraints(maxWidth: 300),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: AppColors.paper,
+        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+        actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        scrollable: true,
+        title: Row(
+          children: [
+            const Icon(Icons.error, color: AppColors.error, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                s.financeBudgetWarnings,
+                style: AppTypography.heading(16)
+                    .copyWith(color: AppColors.error),
+              ),
+            ),
+          ],
+        ),
         actions: [
-          AppButton(s.close, onPressed: () => Navigator.pop(dialogContext)),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: AppLabel(s.close),
+          ),
         ],
-        child: Column(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final (index, warning) in warnings.indexed) ...[
               if (index > 0) const SizedBox(height: 12),
-              Text(warning, style: const TextStyle(color: AppColors.error)),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Text(
+                      '•',
+                      style: AppTypography.body(13, AppColors.error),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      warning,
+                      style: AppTypography.body(13, AppColors.error),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ],
         ),
@@ -690,6 +737,35 @@ List<(String, double, Color)> _scaledBars(List<(String, int, Color)> values) {
 }
 
 // ---------------------------------------------------------------------------
+
+class _PulsingWarningIcon extends StatefulWidget {
+  const _PulsingWarningIcon();
+
+  @override
+  State<_PulsingWarningIcon> createState() => _PulsingWarningIconState();
+}
+
+class _PulsingWarningIconState extends State<_PulsingWarningIcon>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 800),
+  )..repeat(reverse: true);
+  late final _scale = CurvedAnimation(
+    parent: _pulse,
+    curve: Curves.easeInOut,
+  ).drive(Tween<double>(begin: 1, end: 1.22));
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      ScaleTransition(scale: _scale, child: const Icon(Icons.error, size: 26));
+}
 
 class _FinanceTabs extends StatelessWidget {
   const _FinanceTabs({required this.selected, required this.onSelect});

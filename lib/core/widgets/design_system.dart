@@ -752,6 +752,8 @@ Future<T?> showAppDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool dismissible = true,
+  double backdropBlur = 12,
+  double backdropOpacity = 0.8,
 }) => showGeneralDialog<T>(
   context: context,
   barrierDismissible: dismissible,
@@ -769,8 +771,11 @@ Future<T?> showAppDialog<T>({
             child: FadeTransition(
               opacity: fade,
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                child: ColoredBox(color: AppColors.navyA(0.8)),
+                filter: ImageFilter.blur(
+                  sigmaX: backdropBlur,
+                  sigmaY: backdropBlur,
+                ),
+                child: ColoredBox(color: AppColors.navyA(backdropOpacity)),
               ),
             ),
           ),

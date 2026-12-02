@@ -202,6 +202,10 @@ Future<void> _pump(
       ],
       child: MaterialApp(
         theme: AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: const [
@@ -271,6 +275,7 @@ void main() {
     expect(tester.widget<Text>(difference).style?.color, AppColors.error);
     expect(find.textContaining(_eur(20000)), findsOneWidget);
     expect(find.textContaining('over the household budget'), findsNothing);
+    expect(find.text('•'), findsOneWidget);
   });
 
   testWidgets('An unmatched allocation requires confirmation before saving', (
