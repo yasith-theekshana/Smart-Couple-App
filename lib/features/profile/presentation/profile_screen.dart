@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:url_launcher/url_launcher.dart';
@@ -12,11 +13,13 @@ import '../../../core/widgets/design_system.dart';
 import '../../authentication/application/auth_controllers.dart';
 import '../../authentication/application/auth_repository.dart';
 import '../../authentication/application/supabase_auth_repository.dart';
+import '../../couple/application/supabase_workspace_providers.dart';
 import '../application/profile_providers.dart';
 import '../application/supabase_profile_providers.dart';
 import '../data/supabase_profile_repository.dart';
 import '../data/user_profile.dart';
 import 'account_removal.dart';
+import 'account_screens.dart' show CoupleAvatar;
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({this.workspaceBack = false, super.key});
@@ -57,8 +60,10 @@ class ProfileScreen extends ConsumerWidget {
             ),
           if (usesSupabase &&
               session?.verified == true &&
-              profile?.uid == session?.uid)
+              profile?.uid == session?.uid) ...[
+            const SizedBox(height: 12),
             _AccountPreferences(email: session!.email),
+          ],
         ],
       ),
     );
@@ -154,22 +159,38 @@ class _AccountPreferencesState extends ConsumerState<_AccountPreferences> {
       (s.accountTerms, _https(const String.fromEnvironment('TERMS_URL'))),
       (s.accountSupport, _https(const String.fromEnvironment('SUPPORT_URL'))),
     ];
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (email != null)
-            TextButton(
-              onPressed: _sending ? null : () => _sendRecovery(email),
-              child: Text(s.accountChangePassword),
-            ),
-          for (final (label, uri) in links)
-            if (uri != null)
-              TextButton(onPressed: () => _open(uri), child: Text(label)),
-          Text('${s.accountVersion} $version', textAlign: TextAlign.center),
-          if (accountDeletionEnabled) const AccountRemoval(),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppCard(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (email != null)
+                _ActionRow(
+                  icon: FontAwesomeIcons.key,
+                  label: s.accountChangePassword,
+                  onTap: _sending ? null : () => _sendRecovery(email),
+                ),
+              for (final (label, uri) in links)
+                if (uri != null)
+                  _ActionRow(
+                    icon: FontAwesomeIcons.arrowUpRightFromSquare,
+                    label: label,
+                    onTap: () => _open(uri),
+                  ),
+              if (accountDeletionEnabled) const AccountRemoval(),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          '${s.accountVersion} $version',
+          textAlign: TextAlign.center,
+          style: AppTypography.body(11, AppColors.gray400),
+        ),
+      ],
     );
   }
 }
@@ -290,108 +311,287 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
         .map((part) => part.characters.first.toUpperCase())
         .join();
     final date = session?.accountCreatedAt ?? profile.createdAt;
-    return AppCard(
-      child: Form(
-        key: _form,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: CircleAvatar(
-                radius: 31,
-                backgroundColor: AppColors.gold,
-                foregroundColor: AppColors.navy,
-                child: Text(initials, style: AppTypography.heading(20)),
+    // The account owner is the partner who created the couple workspace.
+    final workspace = widget.usesSupabase
+        ? ref.watch(supabaseWorkspaceProvider).asData?.value
+        : null;
+    final owner = workspace != null && workspace.isCreator(profile.uid);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ProfileHero(
+          name: profile.username,
+          email: profile.email,
+          avatar: widget.usesSupabase
+              ? const CoupleAvatar(size: 88, borderWidth: 3)
+              : CircleAvatar(
+                  radius: 44,
+                  backgroundColor: AppColors.gold,
+                  foregroundColor: AppColors.navy,
+                  child: Text(initials, style: AppTypography.heading(26)),
+                ),
+          ownerOf: owner ? workspace.name : null,
+          // While editing, the header shrinks so the form stays in view.
+          compact: _editing,
+        ),
+        const SizedBox(height: 16),
+        AppCard(
+          child: Form(
+            key: _form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_editing)
+                  AppTextField(
+                    label: s.username,
+                    controller: _username,
+                    enabled: !_busy,
+                    validator: (value) {
+                      final normalize = widget.usesSupabase
+                          ? normalizeSupabaseUsername
+                          : normalizeUsername;
+                      return normalize(value ?? '') == null
+                          ? s.profileUsernameLength
+                          : null;
+                    },
+                  ),
+                // Name and email are shown once, in the header above.
+                _ProfileField(
+                  s.verifyEmail,
+                  s.authVerified,
+                  icon: FontAwesomeIcons.circleCheck,
+                  iconColor: AppColors.success,
+                ),
+                if (!widget.usesSupabase && date != null)
+                  _ProfileField(
+                    s.profileCreated,
+                    MaterialLocalizations.of(context).formatMediumDate(date),
+                    icon: FontAwesomeIcons.solidCalendar,
+                  ),
+                if (_editing)
+                  DropdownButtonFormField<String>(
+                    initialValue: _language,
+                    decoration: InputDecoration(labelText: s.language),
+                    items: const [
+                      DropdownMenuItem(value: 'en', child: Text('English')),
+                      DropdownMenuItem(
+                        value: 'fr',
+                        child: Text('Fran\u00e7ais'),
+                      ),
+                    ],
+                    onChanged: _busy
+                        ? null
+                        : (language) => setState(() => _language = language!),
+                  )
+                else
+                  _ProfileField(
+                    s.language,
+                    profile.preferredLanguage == 'fr'
+                        ? 'Fran\u00e7ais'
+                        : 'English',
+                    icon: FontAwesomeIcons.globe,
+                  ),
+                const SizedBox(height: 20),
+                if (_editing) ...[
+                  AppButton(
+                    s.profileSaveChanges,
+                    onPressed: _busy ? null : _save,
+                  ),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                            _editing = false;
+                            _error = null;
+                          }),
+                    child: Text(s.cancel),
+                  ),
+                ] else ...[
+                  AppButton(s.profileEdit, onPressed: _busy ? null : _edit),
+                  if (!widget.usesSupabase &&
+                      (authName != profile.username ||
+                          _error is _NameSyncFailure))
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _perform(() async {
+                              await ref
+                                  .read(profileEditorProvider)
+                                  .synchronizeName(profile);
+                              if (mounted) setState(() => _saved = true);
+                            }),
+                      child: Text(s.profileSyncName),
+                    ),
+                ],
+                if (_busy) const AppLoadingIndicator(),
+                if (_saved || _error != null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _error is _NameSyncFailure
+                          ? s.profileSavedSyncFailed
+                          : _error != null
+                          ? _profileError(context, _error!)
+                          : s.profileSaved,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                AccountSignOutButton(disabled: _busy),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Top of My profile: the couple photo, the name and email on a cream card
+/// with a gold border, and for the account owner (the partner who created
+/// the couple workspace) a gold badge with a loving title.
+class _ProfileHero extends StatelessWidget {
+  const _ProfileHero({
+    required this.name,
+    required this.email,
+    required this.avatar,
+    this.ownerOf,
+    this.compact = false,
+  });
+  final String name;
+  final String email;
+  final Widget avatar;
+  final bool compact;
+
+  /// Workspace name when this profile is the account owner.
+  final String? ownerOf;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    return AnimatedContainer(
+      duration: AppMotion.quick,
+      padding: compact
+          ? const EdgeInsets.fromLTRB(20, 16, 20, 16)
+          : const EdgeInsets.fromLTRB(24, 28, 24, 24),
+      decoration: BoxDecoration(
+        color: AppColors.cream,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: AppColors.goldA(0.5)),
+        boxShadow: AppShadows.soft,
+      ),
+      child: Column(
+        children: [
+          if (compact)
+            SizedBox(width: 56, height: 56, child: FittedBox(child: avatar))
+          else
+            avatar,
+          SizedBox(height: compact ? 8 : 16),
+          Text(
+            name,
+            textAlign: TextAlign.center,
+            style: AppTypography.heading(26),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            email,
+            textAlign: TextAlign.center,
+            style: AppTypography.body(12, AppColors.gray400),
+          ),
+          if (ownerOf case final workspace? when !compact) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.gold,
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: AppShadows.soft,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const FaIcon(
+                    FontAwesomeIcons.crown,
+                    size: 11,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      s.profileOwnerBadge.toUpperCase(),
+                      textAlign: TextAlign.center,
+                      style: AppTypography.label(Colors.white, 9, 0.12),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const FaIcon(
+                    FontAwesomeIcons.solidHeart,
+                    size: 10,
+                    color: Colors.white,
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            if (_editing)
-              AppTextField(
-                label: s.username,
-                controller: _username,
-                enabled: !_busy,
-                validator: (value) {
-                  final normalize = widget.usesSupabase
-                      ? normalizeSupabaseUsername
-                      : normalizeUsername;
-                  return normalize(value ?? '') == null
-                      ? s.profileUsernameLength
-                      : null;
-                },
-              )
-            else
-              _ProfileField(s.username, profile.username),
-            _ProfileField(s.email, profile.email),
-            _ProfileField(s.verifyEmail, s.authVerified),
-            if (!widget.usesSupabase && date != null)
-              _ProfileField(
-                s.profileCreated,
-                MaterialLocalizations.of(context).formatMediumDate(date),
-              ),
-            if (_editing)
-              DropdownButtonFormField<String>(
-                initialValue: _language,
-                decoration: InputDecoration(labelText: s.language),
-                items: const [
-                  DropdownMenuItem(value: 'en', child: Text('English')),
-                  DropdownMenuItem(value: 'fr', child: Text('Fran\u00e7ais')),
-                ],
-                onChanged: _busy
-                    ? null
-                    : (language) => setState(() => _language = language!),
-              )
-            else
-              _ProfileField(
-                s.language,
-                profile.preferredLanguage == 'fr' ? 'Fran\u00e7ais' : 'English',
-              ),
-            const SizedBox(height: 12),
-            if (_editing) ...[
-              AppButton(s.profileSaveChanges, onPressed: _busy ? null : _save),
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => setState(() {
-                        _editing = false;
-                        _error = null;
-                      }),
-                child: Text(s.cancel),
-              ),
-            ] else ...[
-              AppButton(s.profileEdit, onPressed: _busy ? null : _edit),
-              if (!widget.usesSupabase &&
-                  (authName != profile.username || _error is _NameSyncFailure))
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _perform(() async {
-                          await ref
-                              .read(profileEditorProvider)
-                              .synchronizeName(profile);
-                          if (mounted) setState(() => _saved = true);
-                        }),
-                  child: Text(s.profileSyncName),
-                ),
-            ],
-            if (_busy) const AppLoadingIndicator(),
-            if (_saved || _error != null)
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error is _NameSyncFailure
-                      ? s.profileSavedSyncFailed
-                      : _error != null
-                      ? _profileError(context, _error!)
-                      : s.profileSaved,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            AccountSignOutButton(disabled: _busy),
+            const SizedBox(height: 10),
+            Text(
+              s.profileOwnerLine(workspace),
+              textAlign: TextAlign.center,
+              style: AppTypography.body(
+                12,
+                AppColors.navy,
+              ).copyWith(fontStyle: FontStyle.italic),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
+}
+
+/// A tappable row of the account card: icon, label and chevron.
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({required this.icon, required this.label, this.onTap});
+  final FaIconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: AppColors.goldA(0.12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              alignment: Alignment.center,
+              child: FaIcon(icon, size: 13, color: AppColors.gold),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                label,
+                style: AppTypography.body(13, AppColors.navy, FontWeight.w600),
+              ),
+            ),
+            const FaIcon(
+              FontAwesomeIcons.chevronRight,
+              size: 11,
+              color: AppColors.gray300,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _NameSyncFailure {
@@ -399,18 +599,48 @@ class _NameSyncFailure {
 }
 
 class _ProfileField extends StatelessWidget {
-  const _ProfileField(this.label, this.value);
+  const _ProfileField(
+    this.label,
+    this.value, {
+    this.icon,
+    this.iconColor = AppColors.gold,
+  });
   final String label;
   final String value;
+  final FaIconData? icon;
+  final Color iconColor;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
       children: [
-        AppLabel(label, color: AppColors.muted),
-        Text(value),
+        if (icon != null) ...[
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: iconColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            alignment: Alignment.center,
+            child: FaIcon(icon, size: 13, color: iconColor),
+          ),
+          const SizedBox(width: 14),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppLabel(label, color: AppColors.muted),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: AppTypography.body(13, AppColors.navy, FontWeight.w600),
+              ),
+            ],
+          ),
+        ),
       ],
     ),
   );

@@ -453,6 +453,9 @@ void main() {
     expect(find.byType(ProfileScreen), findsOneWidget);
     expect(find.text('Camille'), findsOneWidget);
     expect(find.text('Account created'), findsNothing);
+    // The user created the workspace, so the profile shows the owner badge.
+    expect(find.text('AUTHOR OF OUR LOVE STORY'), findsOneWidget);
+    expect(find.text('You wrote the first page of Updated workspace.'), findsOneWidget);
     expect(find.text('Refresh profile'), findsNothing);
     await tester.ensureVisible(find.text('Change password'));
     await tester.tap(find.text('Change password'));

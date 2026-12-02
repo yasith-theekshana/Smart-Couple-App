@@ -208,6 +208,8 @@
   "previewIncoming": "Aperçu de l’invitation reçue",
   "notifications": "Notifications",
   "profile": "Mon profil",
+  "profileOwnerBadge": "Auteur de notre histoire d’amour",
+  "profileOwnerLine": "Vous avez écrit la première page de {workspace}.",
   "settings": "Paramètres",
   "language": "Langue",
   "workspaceSettings": "Paramètres de l’espace",

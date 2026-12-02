@@ -822,3 +822,16 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 - **Tests.** `test/welcome_screen_test.dart` now also asserts that the logo is the only image on Log in and Create account. `flutter analyze`: no issues. `flutter test`: all passed (86 in the shared working tree).
 - **Emulator.** On `emulator-5554` (production build, signed out), Connexion and Inscription rendered without the photo; Inscription now fits on one screen. Nothing was submitted.
 - **Repository note.** Only `auth_screens.dart`, the test and this entry are committed; the other session's uncommitted work is untouched.
+
+### 2026-12-02 20:07 SLST — My profile redesign and account-owner badge (owner request)
+
+- **Branch.** `new/uii`, parent `f3debc7`. Existing colors (navy, gold, cream, white) and typography; no data or behaviour change.
+- **Header** (`_ProfileHero`). A cream card with a gold border holds the round couple photo (`CoupleAvatar`, 88 px), the name in Playfair and the email. Name and email are shown only here, so the details card no longer repeats them.
+- **Account owner.** When the signed-in profile created the couple workspace (`CoupleWorkspace.isCreator`), the header adds a gold pill (crown, "AUTHOR OF OUR LOVE STORY", heart) and the italic line "You wrote the first page of {workspace}." French: "Auteur de notre histoire d'amour" and "Vous avez écrit la première page de {workspace}." The partner who joined later sees no badge. While editing, the header shrinks (56 px photo, no badge) so the form stays in view.
+- **Details card.** Icon rows for email verified (green check), language and, for the legacy Firebase profile, account created. Edit profile, Save changes, Cancel and Sign out are unchanged.
+- **Account card.** Change password (and any privacy, terms or support links) become icon rows with a chevron. The version line is shown under the card.
+- **Strings:** `profileOwnerBadge`, `profileOwnerLine` (placeholder `workspace`).
+- **Tests.** The existing profile tests pass unchanged. `test/supabase_auth_test.dart` gains two assertions: the workspace creator sees the badge and the line.
+  - `flutter analyze`: no issues. `flutter test`: 86/86 (shared working tree).
+  - **Not checked on the emulator:** the emulator is signed out, and the agent has no password to sign in.
+- **Repository note.** `profile_screen.dart` is committed whole and therefore also carries the other session's small spacing change before the account card; its hiding of the initials avatar is superseded by the new header. Only my keys were staged in the `.arb` files and only my assertions in `supabase_auth_test.dart`; the other session's remaining uncommitted work is untouched.
