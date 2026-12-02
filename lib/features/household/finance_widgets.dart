@@ -9,6 +9,35 @@ import '../../l10n/app_localizations.dart';
 import 'finance_data.dart';
 import 'household_data.dart';
 
+Future<bool> confirmFinanceWarning(
+  BuildContext context, {
+  required String title,
+  required String message,
+}) async {
+  final s = context.strings;
+  return await showAppDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AppDialog(
+          title: title,
+          icon: FontAwesomeIcons.triangleExclamation,
+          actions: [
+            AppButton(
+              s.cancel,
+              outlined: true,
+              onPressed: () => Navigator.pop(dialogContext, false),
+            ),
+            AppButton(
+              s.financeSaveAnyway,
+              tone: AppButtonTone.gold,
+              onPressed: () => Navigator.pop(dialogContext, true),
+            ),
+          ],
+          child: Text(message),
+        ),
+      ) ==
+      true;
+}
+
 /// Labelled text input in the style of the record editor's fields
 /// (`AppFieldLabel` above a bold navy `TextFormField`).
 class FinanceField extends StatelessWidget {

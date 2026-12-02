@@ -933,7 +933,9 @@ class _PlanEditorState extends State<_PlanEditor> {
   }
 
   Future<void> _save() async {
+    if (_busy) return;
     final s = context.strings;
+    final locale = Localizations.localeOf(context).toLanguageTag();
     final amount = amountInMinorUnits(_amount.text, allowZero: true);
     if (amount == null) {
       setState(() => _error = s.householdInvalid);
@@ -944,6 +946,43 @@ class _PlanEditorState extends State<_PlanEditor> {
       _error = null;
     });
     try {
+      final overview = await widget.repository.overview(
+        widget.scope,
+        widget.month,
+      );
+      if (!mounted) return;
+      final member = widget.member;
+      final target = member == null ? amount : overview.target?.amountMinor;
+      final plans = overview.allocations;
+      if (target != null &&
+          (member != null || plans.values.any((plan) => plan != null))) {
+        final combined = plans.entries
+            .where((entry) => entry.key != member)
+            .fold(
+              member == null ? 0 : amount,
+              (sum, entry) => sum + (entry.value?.amountMinor ?? 0),
+            );
+        if (combined != target) {
+          String money(int value) =>
+              currencyText(value, overview.currency, locale);
+          final confirmed = await confirmFinanceWarning(
+            context,
+            title: s.financeAllocationMismatch,
+            message: combined < target
+                ? s.financeAllocationsShort(
+                    money(combined),
+                    money(target),
+                    money(target - combined),
+                  )
+                : s.financeAllocationsOver(
+                    money(combined),
+                    money(target),
+                    money(combined - target),
+                  ),
+          );
+          if (!mounted || !confirmed) return;
+        }
+      }
       await widget.repository.setPlan(
         widget.scope,
         month: widget.month,

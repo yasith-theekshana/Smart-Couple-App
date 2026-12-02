@@ -1,4 +1,11 @@
 {
+  "financeSaveAnyway": "Enregistrer quand même",
+  "financeAllocationMismatch": "Les allocations ne correspondent pas à l’objectif",
+  "financeAllocationsShort": "Les budgets des membres totalisent {total} pour un objectif du foyer de {target}. Il reste {difference} à répartir.",
+  "financeAllocationsOver": "Les budgets des membres totalisent {total} pour un objectif du foyer de {target}. Les allocations dépassent l’objectif de {difference}.",
+  "financeBudgetExceeded": "Budget du foyer dépassé",
+  "financeExpenseOverBudget": "Cette dépense de {amount} dépasse à elle seule l’objectif du foyer de {target}. Le total des dépenses du mois serait de {projected}.",
+  "financeSpendingOverBudget": "Le total des dépenses du mois serait de {projected}, soit {difference} de plus que l’objectif du foyer de {target}.",
   "workspacePhoto": "Photo de l’espace",
   "workspacePhotoAdd": "Ajouter une photo de l’espace",
   "workspacePhotoAddOptional": "Ajouter une photo (facultatif)",

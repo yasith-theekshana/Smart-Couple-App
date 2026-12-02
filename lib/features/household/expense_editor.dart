@@ -301,19 +301,69 @@ class _ExpenseEditorState extends ConsumerState<ExpenseEditor> {
       return;
     }
     final source = _source;
-    if (source != null && !await _confirmChanges(s)) return;
-    if (!mounted) return;
+    final draft = _draft();
     setState(() {
       _busy = true;
       _error = null;
     });
     final scoped = source != null && source.recurring;
     try {
+      final scope = scoped ? _applyTo : SeriesScope.all;
+      final month = monthOf(draft.recurring ? _date : draft.spentOn);
+      final overview = await widget.repository.overview(widget.scope, month);
+      if (!mounted) return;
+      final target = overview.target?.amountMinor;
+      if (target != null && _currency == overview.currency) {
+        final amount = draft.payments.values.fold(
+          0,
+          (sum, value) => sum + value,
+        );
+        final existing = overview.primary
+            .where((row) {
+              if (row.id == draft.id) return false;
+              if (source == null || row.id != source.id) return true;
+              return switch (scope) {
+                SeriesScope.all => false,
+                SeriesScope.occurrence =>
+                  row.occurrenceMonth != source.occurrenceMonth,
+                SeriesScope.following => row.occurrenceMonth.isBefore(
+                  source.occurrenceMonth,
+                ),
+              };
+            })
+            .fold(0, (sum, row) => sum + row.amountMinor);
+        final projected = existing + amount;
+        if (projected > target) {
+          String money(int value) =>
+              currencyText(value, overview.currency, locale);
+          final confirmed = await confirmFinanceWarning(
+            context,
+            title: s.financeBudgetExceeded,
+            message: amount > target
+                ? s.financeExpenseOverBudget(
+                    money(amount),
+                    money(target),
+                    money(projected),
+                  )
+                : s.financeSpendingOverBudget(
+                    money(projected),
+                    money(target),
+                    money(projected - target),
+                  ),
+          );
+          if (!mounted || !confirmed) return;
+        } else if (source != null && !await _confirmChanges(s)) {
+          return;
+        }
+      } else if (source != null && !await _confirmChanges(s)) {
+        return;
+      }
+      if (!mounted) return;
       await widget.repository.saveExpense(
         widget.scope,
-        _draft(),
-        applyTo: scoped ? _applyTo : SeriesScope.all,
-        occurrenceMonth: scoped && _applyTo != SeriesScope.all
+        draft,
+        applyTo: scope,
+        occurrenceMonth: scoped && scope != SeriesScope.all
             ? source.occurrenceMonth
             : null,
       );

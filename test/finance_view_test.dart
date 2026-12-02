@@ -72,6 +72,52 @@ ExpenseOccurrence _rent(DateTime month, int amount) => ExpenseOccurrence(
   shares: const [],
 );
 
+class _BudgetWarningRepository extends FinanceRepository {
+  _BudgetWarningRepository()
+    : super(
+        SupabaseClient(
+          'https://example.test',
+          'key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+        ),
+      );
+
+  final savedPlans = <int>[];
+  final savedExpenses = <ExpenseDraft>[];
+
+  @override
+  Future<FinanceOverview> overview(
+    HouseholdScope scope,
+    DateTime month,
+  ) async => FinanceOverview(
+    currency: 'EUR',
+    month: month,
+    target: _plan(580000),
+    allocations: {
+      _a: _plan(300000, member: _a),
+      _b: _plan(300000, member: _b),
+    },
+    occurrences: [_dinner(month)],
+  );
+
+  @override
+  Future<void> setPlan(
+    HouseholdScope scope, {
+    required DateTime month,
+    required String? member,
+    required int amountMinor,
+    required bool recurring,
+  }) async => savedPlans.add(amountMinor);
+
+  @override
+  Future<void> saveExpense(
+    HouseholdScope scope,
+    ExpenseDraft draft, {
+    SeriesScope applyTo = SeriesScope.all,
+    DateTime? occurrenceMonth,
+  }) async => savedExpenses.add(draft);
+}
+
 Future<void> _pump(
   WidgetTester tester, {
   int target = 580000,
@@ -80,6 +126,7 @@ Future<void> _pump(
   bool empty = false,
   Object? overviewError,
   Object? ledgerError,
+  FinanceRepository? repository,
   List<WorkspacePerson> people = const [
     (id: _a, name: 'Alex'),
     (id: _b, name: 'Sam'),
@@ -92,6 +139,8 @@ Future<void> _pump(
     ProviderScope(
       overrides: [
         householdScopeProvider.overrideWithValue(_scope),
+        if (repository != null)
+          financeRepositoryProvider.overrideWithValue(repository),
         workspacePeopleProvider.overrideWith((ref) async => people),
         financeOverviewProvider.overrideWith((ref, month) async {
           if (overviewError != null) throw overviewError;
@@ -214,6 +263,75 @@ void main() {
     expect(find.textContaining('DIFFERENCE'), findsOneWidget);
     expect(find.textContaining(_eur(-20000)), findsOneWidget);
   });
+
+  testWidgets('An unmatched allocation requires confirmation before saving', (
+    tester,
+  ) async {
+    final repository = _BudgetWarningRepository();
+    await _pump(tester, repository: repository);
+    await tester.tap(find.byTooltip('Edit').at(1));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '2500');
+    await tester.tap(find.text('SAVE CHANGES'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.textContaining('left to allocate'), findsOneWidget);
+    expect(repository.savedPlans, isEmpty);
+    await tester.tap(find.text('CANCEL').last);
+    await tester.pumpAndSettle();
+    expect(find.text('2500'), findsOneWidget);
+    await tester.tap(find.text('SAVE CHANGES'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('SAVE ANYWAY'));
+    await tester.pumpAndSettle();
+    expect(repository.savedPlans, [250000]);
+  });
+
+  testWidgets(
+    'Expenses warn about combined spending and a single large expense',
+    (tester) async {
+      final repository = _BudgetWarningRepository();
+      await _pump(tester, repository: repository);
+      await _openTab(tester, 'EXPENSES');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+      final category = find.text('LEISURE');
+      await tester.ensureVisible(category);
+      await tester.tap(category);
+      await tester.enterText(find.byType(TextFormField).first, 'New expense');
+      await tester.pump();
+      final next = find.text('CONTINUE');
+      await tester.ensureVisible(next);
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      final amount = find.byType(TextFormField).first;
+      final confirm = find.text('CONFIRM');
+      await tester.enterText(amount, '5701');
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(
+        find.textContaining('Total spending for the month'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('on its own'), findsNothing);
+      expect(repository.savedExpenses, isEmpty);
+      await tester.tap(find.text('CANCEL').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(amount, '5900');
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.textContaining('on its own'), findsOneWidget);
+      expect(repository.savedExpenses, isEmpty);
+      await tester.tap(find.text('SAVE ANYWAY'));
+      await tester.pumpAndSettle();
+      expect(repository.savedExpenses.single.payments.values.single, 590000);
+    },
+  );
 
   testWidgets('Expenses lists one shared transaction with both payments', (
     tester,
