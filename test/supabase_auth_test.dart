@@ -481,6 +481,12 @@ void main() {
           .languageCode,
       'en',
     );
+    final profileBack = find.byTooltip('Back');
+    await tester.ensureVisible(profileBack);
+    await tester.tap(profileBack);
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/');
+    expect(find.byType(HouseholdHome), findsOneWidget);
     await setup.repository.signOut();
     await tester.pumpAndSettle();
     expect(find.byType(AuthFormScreen), findsOneWidget);

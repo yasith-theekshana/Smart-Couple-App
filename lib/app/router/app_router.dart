@@ -236,7 +236,7 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
               : const PrivateWorkspaceScreen(settings: true),
         ),
         if (usesSupabase)
-          ('/account/profile', const ProfileScreen(workspaceBack: true)),
+          ('/account/profile', const ProfileScreen(backDestination: '/')),
         if (usesSupabase)
           ('/workspace/invite', const PartnerInvitationScreen(outgoing: true)),
         if (usesSupabase)
@@ -245,7 +245,12 @@ GoRouter createAppRouter(Ref ref, {bool enableDemoRoutes = false}) {
         if (usesSupabase && relationshipArticlesEnabled)
           ('/articles', const PublishedArticleLibrary()),
         if (!usesSupabase)
-          ('/profile', ProfileScreen(workspaceBack: !enableDemoRoutes)),
+          (
+            '/profile',
+            ProfileScreen(
+              backDestination: enableDemoRoutes ? null : '/workspace',
+            ),
+          ),
         if (!usesSupabase) ('/profile-loading', const ProfileScreen()),
         if (!usesSupabase) ('/authenticated', const ProfileScreen()),
         ('/new-password', const AuthFormScreen(AuthMode.newPassword)),

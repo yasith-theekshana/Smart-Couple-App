@@ -22,8 +22,8 @@ import 'account_removal.dart';
 import 'account_screens.dart' show CoupleAvatar;
 
 class ProfileScreen extends ConsumerWidget {
-  const ProfileScreen({this.workspaceBack = false, super.key});
-  final bool workspaceBack;
+  const ProfileScreen({this.backDestination, super.key});
+  final String? backDestination;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,8 +38,8 @@ class ProfileScreen extends ConsumerWidget {
         children: [
           AppHeader(
             title: context.strings.profile,
-            back: workspaceBack,
-            onBack: () => context.go('/workspace'),
+            back: backDestination != null,
+            onBack: () => context.go(backDestination ?? '/'),
           ),
           if (state.hasError && !state.isLoading)
             _ProfileStatus(error: state.error, usesSupabase: usesSupabase)
