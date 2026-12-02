@@ -668,6 +668,7 @@ class AppDialog extends StatelessWidget {
     required this.actions,
     this.icon,
     this.subtitle,
+    this.accentColor,
     super.key,
   });
   final String title;
@@ -675,6 +676,7 @@ class AppDialog extends StatelessWidget {
   final List<Widget> actions;
   final FaIconData? icon;
   final String? subtitle;
+  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) => Dialog(
@@ -699,8 +701,10 @@ class AppDialog extends StatelessWidget {
                   size: 64,
                   iconSize: 24,
                   radius: 16,
-                  color: AppColors.gold,
-                  background: AppColors.goldA(0.1),
+                  color: accentColor ?? AppColors.gold,
+                  background:
+                      accentColor?.withValues(alpha: 0.1) ??
+                      AppColors.goldA(0.1),
                 ),
               ),
               const SizedBox(height: 16),
@@ -709,7 +713,7 @@ class AppDialog extends StatelessWidget {
               title.toUpperCase(),
               textAlign: TextAlign.center,
               style: AppTypography.heading(20)
-                  .copyWith(letterSpacing: 2, height: 1.3),
+                  .copyWith(color: accentColor, letterSpacing: 2, height: 1.3),
             ),
             if (subtitle != null) ...[
               const SizedBox(height: 4),

@@ -100,11 +100,22 @@ class _FinanceViewState extends ConsumerState<FinanceView> {
         ref.watch(workspacePeopleProvider).asData?.value ??
         const <WorkspacePerson>[];
     final locale = Localizations.localeOf(context).toLanguageTag();
+    final warnings = _budgetWarnings(state.hasError ? null : overview, locale);
 
     return Scaffold(
       body: AppPage(
         children: [
-          AppHeader(title: s.finance),
+          AppHeader(
+            title: s.finance,
+            action: warnings.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: s.financeBudgetWarnings,
+                    color: AppColors.error,
+                    icon: const Icon(Icons.error, size: 26),
+                    onPressed: () => _showBudgetWarnings(warnings),
+                  ),
+          ),
           _FinanceTabs(
             selected: _tab,
             onSelect: (tab) => setState(() => _tab = tab),
@@ -161,6 +172,57 @@ class _FinanceViewState extends ConsumerState<FinanceView> {
     if (saved == true && mounted) invalidateFinanceFrom(ref);
   }
 
+  List<String> _budgetWarnings(FinanceOverview? overview, String locale) {
+    if (overview == null || _tab == FinanceTab.debts) return const [];
+    final s = context.strings;
+    final summary = FinanceSummary(
+      overview,
+      overview.allocations.keys.toList(),
+    );
+    final gap = summary.allocationGap;
+    final remaining = summary.remaining;
+    String money(int amount) => currencyText(amount, overview.currency, locale);
+    return [
+      if (_tab != FinanceTab.expenses && gap != null && gap != 0)
+        gap > 0
+            ? s.financeAllocationsShort(
+                money(summary.combinedAllocations!),
+                money(summary.target!),
+                money(gap),
+              )
+            : s.financeAllocationsOver(
+                money(summary.combinedAllocations!),
+                money(summary.target!),
+                money(-gap),
+              ),
+      if (remaining != null && remaining < 0)
+        s.financeCurrentSpendingOverBudget(money(-remaining)),
+    ];
+  }
+
+  Future<void> _showBudgetWarnings(List<String> warnings) async {
+    final s = context.strings;
+    await showAppDialog<void>(
+      context: context,
+      builder: (dialogContext) => AppDialog(
+        title: s.financeBudgetWarnings,
+        icon: FontAwesomeIcons.circleExclamation,
+        accentColor: AppColors.error,
+        actions: [
+          AppButton(s.close, onPressed: () => Navigator.pop(dialogContext)),
+        ],
+        child: Column(
+          children: [
+            for (final (index, warning) in warnings.indexed) ...[
+              if (index > 0) const SizedBox(height: 12),
+              Text(warning, style: const TextStyle(color: AppColors.error)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _dashboard(
     AsyncValue<FinanceOverview?> state,
     FinanceOverview? overview,
@@ -173,10 +235,6 @@ class _FinanceViewState extends ConsumerState<FinanceView> {
         ref.read(householdScopeProvider)?.workspace.currency ??
         'EUR';
     final loading = overview == null && !state.hasError;
-    final summary = overview == null
-        ? null
-        : FinanceSummary(overview, [for (final person in people) person.id]);
-    final gap = summary?.allocationGap;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -218,15 +276,6 @@ class _FinanceViewState extends ConsumerState<FinanceView> {
                       member: person.id,
                     ),
             ),
-          ),
-        // Subtle indication when the allocations do not add up to the target.
-        if (gap != null && gap != 0)
-          AppLabel(
-            '${s.financeAllocationSummary(currencyText(summary!.combinedAllocations!, currency, locale), currencyText(summary.target!, currency, locale))}'
-            ' · ${s.financeAllocationGap} ${currencyText(gap, currency, locale)}',
-            color: AppColors.gray400,
-            size: 9,
-            textAlign: TextAlign.center,
           ),
       ],
     );
@@ -574,6 +623,9 @@ class _FinanceViewState extends ConsumerState<FinanceView> {
                       summary.allocationGap == null
                           ? '—'
                           : money(summary.allocationGap!),
+                      color: (summary.allocationGap ?? 0) != 0
+                          ? AppColors.error
+                          : AppColors.navy,
                     ),
                   ],
                 ),
@@ -1398,7 +1450,11 @@ class _StatBox extends StatelessWidget {
       ),
       child: Column(
         children: [
-          AppLabel(label, color: AppColors.gray400, size: 8),
+          AppLabel(
+            label,
+            color: color == AppColors.error ? color : AppColors.gray400,
+            size: 8,
+          ),
           const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,

@@ -20,6 +20,7 @@ Future<bool> confirmFinanceWarning(
         builder: (dialogContext) => AppDialog(
           title: title,
           icon: FontAwesomeIcons.triangleExclamation,
+          accentColor: AppColors.error,
           actions: [
             AppButton(
               s.cancel,
@@ -32,7 +33,7 @@ Future<bool> confirmFinanceWarning(
               onPressed: () => Navigator.pop(dialogContext, true),
             ),
           ],
-          child: Text(message),
+          child: Text(message, style: const TextStyle(color: AppColors.error)),
         ),
       ) ==
       true;

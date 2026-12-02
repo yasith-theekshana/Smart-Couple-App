@@ -6,6 +6,11 @@
   "financeAllocationsOver": "Member budgets total {total} against a household target of {target}. The allocations exceed the target by {difference}.",
   "@financeAllocationsOver": { "placeholders": {"total":{"type":"String"},"target":{"type":"String"},"difference":{"type":"String"}} },
   "financeBudgetExceeded": "Household budget exceeded",
+  "financeBudgetWarnings": "Budget warnings",
+  "financeCurrentSpendingOverBudget": "Monthly spending is {difference} over the household budget.",
+  "@financeCurrentSpendingOverBudget": {
+    "placeholders": { "difference": { "type": "String" } }
+  },
   "financeExpenseOverBudget": "This expense of {amount} exceeds the household target of {target} on its own. Total spending for the month would be {projected}.",
   "@financeExpenseOverBudget": { "placeholders": {"amount":{"type":"String"},"target":{"type":"String"},"projected":{"type":"String"}} },
   "financeSpendingOverBudget": "Total spending for the month would be {projected} against a household target of {target}. That is {difference} over budget.",

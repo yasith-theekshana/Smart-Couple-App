@@ -259,9 +259,18 @@ void main() {
     expect(find.text('SAM'), findsOneWidget);
     expect(find.text('3,000'), findsNWidgets(2));
     expect(find.text('RECURRING'), findsNWidgets(3));
-    // 3,000 + 3,000 against a 5,800 target: a subtle -200 difference.
-    expect(find.textContaining('DIFFERENCE'), findsOneWidget);
-    expect(find.textContaining(_eur(-20000)), findsOneWidget);
+    // 3,000 + 3,000 against a 5,800 target gives a 200 overage.
+    final warningButton = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == 'Budget warnings',
+    );
+    expect(tester.widget<IconButton>(warningButton).color, AppColors.error);
+    expect(find.textContaining('allocations exceed the target'), findsNothing);
+    await tester.tap(warningButton);
+    await tester.pumpAndSettle();
+    final difference = find.textContaining('allocations exceed the target');
+    expect(tester.widget<Text>(difference).style?.color, AppColors.error);
+    expect(find.textContaining(_eur(20000)), findsOneWidget);
+    expect(find.textContaining('over the household budget'), findsNothing);
   });
 
   testWidgets('An unmatched allocation requires confirmation before saving', (
@@ -275,7 +284,8 @@ void main() {
     await tester.tap(find.text('SAVE CHANGES'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.textContaining('left to allocate'), findsOneWidget);
+    final warning = find.textContaining('left to allocate');
+    expect(tester.widget<Text>(warning).style?.color, AppColors.error);
     expect(repository.savedPlans, isEmpty);
     await tester.tap(find.text('CANCEL').last);
     await tester.pumpAndSettle();
@@ -312,10 +322,10 @@ void main() {
       await tester.tap(confirm);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      expect(
-        find.textContaining('Total spending for the month'),
-        findsOneWidget,
+      final monthlyWarning = find.textContaining(
+        'Total spending for the month',
       );
+      expect(tester.widget<Text>(monthlyWarning).style?.color, AppColors.error);
       expect(find.textContaining('on its own'), findsNothing);
       expect(repository.savedExpenses, isEmpty);
       await tester.tap(find.text('CANCEL').last);
@@ -325,7 +335,8 @@ void main() {
       await tester.tap(confirm);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.textContaining('on its own'), findsOneWidget);
+      final singleWarning = find.textContaining('on its own');
+      expect(tester.widget<Text>(singleWarning).style?.color, AppColors.error);
       expect(repository.savedExpenses, isEmpty);
       await tester.tap(find.text('SAVE ANYWAY'));
       await tester.pumpAndSettle();
@@ -367,12 +378,24 @@ void main() {
     expect(tableAmount(0, 'EUR', 'en'), '0.00€');
   });
 
-  testWidgets('Analysis renders overspending without overflow (AUD-003)', (
+  testWidgets('Overspending shows in red across Finance without overflow', (
     tester,
   ) async {
     // Spending of 2.5 times the budget used to overflow the chart by 83 px.
     await _pump(tester, target: 100000, spend: 240000);
-    await _openTab(tester, 'ANALYSIS');
+    final warning = find.textContaining('over the household budget');
+    final allocation = find.textContaining('allocations exceed the target');
+    final icon = find.byTooltip('Budget warnings');
+    for (final tab in ['DASHBOARD', 'EXPENSES', 'ANALYSIS']) {
+      await _openTab(tester, tab);
+      expect(warning, findsNothing);
+      await tester.tap(icon);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(warning).style?.color, AppColors.error);
+      expect(allocation, tab == 'EXPENSES' ? findsNothing : findsOneWidget);
+      await tester.tap(find.text('CLOSE'));
+      await tester.pumpAndSettle();
+    }
     expect(tester.takeException(), isNull);
     expect(find.text('250%'), findsOneWidget);
     expect(find.text('MONTHLY SAVINGS'), findsOneWidget);
