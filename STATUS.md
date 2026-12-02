@@ -773,3 +773,12 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 - **Verification.**
   - `flutter analyze`: no issues. `flutter test`: 78/78. `git diff --check`: clean.
   - Production build on `emulator-5554`, view only: Expired, then the Home tab, then Agenda showed UPCOMING with vehicale rent first. Expired, then Home, then the Calendar shortcut also showed UPCOMING. No errors in logcat. No production record was changed.
+
+### 2026-12-02 SLST — Original website Tasks Weekly analysis
+
+- **Scope.** Mobile Test > Tasks > Weekly, its task and room controls, and its task-data handoff to Calendar. Read the existing STATUS history. This was documentation work.
+- **Sources inspected.** Website checkout `3d63152a78b248c551c7d5e0d6af44954a9c5f1c`. `src/pages/test/MobileMenages.tsx` is the Weekly implementation. Related sources were `MobileAppTest.tsx`, `MobileHome.tsx`, `MobileTypes.ts`, `MobileCalendar.tsx`, `translations.ts`, `src/App.tsx`, `src/main-mobile.tsx` and `src/index.css`. The deployed JS and CSS were byte-identical to the local mobile build.
+- **Findings.** The reference opens 6–12 April 2026 with a week range, room filters and one combined count. The two-step editor saves zone, title, assignee, date and Once/Weekly recurrence. Shared assignment is one row and one checkbox. Recurring tasks bypass the Weekly date filter and share their status across all weeks. Calendar instead projects dates from the anchor. Tasks are in memory and reset on refresh. UTC parsing shifts Monday tasks into the previous week west of UTC and can give Create the wrong local date.
+- **Verification.** Headless Chromium covered navigation, filtering, completion, create, edit prefill and cancel, deletion and refresh using disposable prototype state. Date arithmetic was checked under Asia/Colombo, Europe/Paris and America/Los_Angeles.
+- **Report.** [TASKS_WEEKLY_TAB_ANALYSIS.md](TASKS_WEEKLY_TAB_ANALYSIS.md) contains workflows, source line references, UI details, limitations and implementation requirements.
+- **Recommended next step.** Agree on local-date defaults, occurrence semantics and shared completion before planning Flutter or Supabase changes.

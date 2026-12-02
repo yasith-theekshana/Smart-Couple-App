@@ -163,7 +163,9 @@ class _CalendarViewState extends ConsumerState<CalendarView>
           row: row,
           expense: null,
           title: row['title'] as String,
-          who: row['assigned_to'] == null
+          who: row['assigned_to_both'] == true
+              ? s.tasksBoth
+              : row['assigned_to'] == null
               ? null
               : personName(row['assigned_to'], people, s.householdFormerMember),
           trailing: null,

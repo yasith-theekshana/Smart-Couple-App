@@ -400,6 +400,8 @@ class _HouseholdRecordEditorState extends State<HouseholdRecordEditor> {
           'title': _value('title'),
           'description': _value('description'),
           'assigned_to': _person.isEmpty ? null : _person,
+          if (widget.row?['assigned_to_both'] == true && _person.isNotEmpty)
+            'assigned_to_both': false,
           'due_on': _start == null ? null : dayKey(_start!),
           'priority': _priorityValue,
         };
@@ -720,7 +722,9 @@ class _HouseholdRecordEditorState extends State<HouseholdRecordEditor> {
                   (value) => _person = value,
                 ),
                 _date(s.householdDue, _start),
-                if (_start != null)
+                if (_start != null &&
+                    (widget.row?['recurrence'] == null ||
+                        widget.row?['recurrence'] == 'once'))
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton(

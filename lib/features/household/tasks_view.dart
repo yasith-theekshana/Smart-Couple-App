@@ -7,12 +7,10 @@ import '../../app/theme/app_theme.dart';
 import '../../core/widgets/design_system.dart';
 import 'household_actions.dart';
 import 'household_data.dart';
+import 'task_editor.dart';
 
 enum _TaskView { week, upcoming, completed }
 
-/// Production household tasks in the original "Ménages" layout: the four
-/// view buttons, week navigator, member filter tiles and striped task
-/// cards, backed by `household_tasks`.
 class TasksView extends ConsumerStatefulWidget {
   const TasksView({super.key});
 
@@ -24,13 +22,44 @@ class _TasksViewState extends ConsumerState<TasksView> with HouseholdActions {
   static const _query = (table: HouseholdTable.tasks, month: null);
   _TaskView _view = _TaskView.week;
   late DateTime _weekStart = mondayOf(DateTime.now());
-  String? _person;
+  TaskCategory? _category;
+  ({HouseholdRow? row, DateTime day, HouseholdScope scope})? _editor;
+
+  void _openTaskEditor([HouseholdRow? row]) {
+    final scope = ref.read(householdScopeProvider);
+    if (scope == null) return;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final withinWeek =
+        !today.isBefore(_weekStart) &&
+        today.isBefore(addCalendarDays(_weekStart, 7));
+    setState(
+      () => _editor = (
+        row: row,
+        scope: scope,
+        day: _view == _TaskView.week && !withinWeek ? _weekStart : today,
+      ),
+    );
+  }
+
+  Future<void> _addCategory() async {
+    final name = await showAppDialog<String>(
+      context: context,
+      builder: (_) => const _AddTaskCategoryDialog(),
+    );
+    if (!mounted || name == null) return;
+    if (await mutate(
+          (repository, scope) => repository.addTaskCategory(scope, name),
+        ) &&
+        mounted) {
+      ref.invalidate(taskCategoriesProvider);
+    }
+  }
 
   List<HouseholdRow> _visible(List<HouseholdRow> rows) {
     final start = dayKey(_weekStart);
     final end = dayKey(addCalendarDays(_weekStart, 6));
     return rows.where((row) {
-      if (_person != null && row['assigned_to'] != _person) return false;
+      if (_category != null && taskCategoryOf(row) != _category) return false;
       final done = row['completed'] == true;
       final due = row['due_on'] as String?;
       return switch (_view) {
@@ -49,134 +78,151 @@ class _TasksViewState extends ConsumerState<TasksView> with HouseholdActions {
     final people =
         ref.watch(workspacePeopleProvider).asData?.value ??
         const <WorkspacePerson>[];
+    final categoryState = ref.watch(taskCategoriesProvider);
+    final categories = categoryState.value ?? const <String>[];
+    final scope = ref.watch(householdScopeProvider);
     final rows = state.asData?.value;
     final visible = rows == null ? null : _visible(rows);
     final locale = Localizations.localeOf(context).toLanguageTag();
-    final ready = ref.watch(householdScopeProvider) != null && !busy;
+    final ready = scope != null && !busy;
     final weekEnd = addCalendarDays(_weekStart, 6);
     final rangeFormat = DateFormat('dd MMMM', locale);
 
     return Scaffold(
-      body: AppPage(
+      body: Stack(
         children: [
-          AppHeader(title: s.tasks),
-          _ViewButtons(
-            selected: _view,
-            onSelect: (view) => setState(() {
-              _view = view;
-              _person = null;
-            }),
-            onCreate: ready
-                ? () => openEditor(
-                    HouseholdTable.tasks,
-                    day: _view == _TaskView.week ? _weekStart : null,
-                  )
-                : null,
-          ),
-          const SizedBox(height: 24),
-          if (_view == _TaskView.week) ...[
-            _WeekNavigator(
-              label: s.tasksWeekRange(
-                rangeFormat.format(_weekStart),
-                rangeFormat.format(weekEnd),
+          AppPage(
+            children: [
+              AppHeader(title: s.tasks),
+              _ViewButtons(
+                selected: _view,
+                onSelect: (view) => setState(() {
+                  _view = view;
+                  _category = null;
+                }),
+                onCreate: ready ? () => _openTaskEditor() : null,
               ),
-              onPrevious: () =>
-                  setState(() => _weekStart = addCalendarDays(_weekStart, -7)),
-              onNext: () =>
-                  setState(() => _weekStart = addCalendarDays(_weekStart, 7)),
-            ),
-            const SizedBox(height: 24),
-            if (people.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              if (_view == _TaskView.week) ...[
+                _WeekNavigator(
+                  label: s.tasksWeekRange(
+                    rangeFormat.format(_weekStart),
+                    rangeFormat.format(weekEnd),
+                  ),
+                  onPrevious: () => setState(
+                    () => _weekStart = addCalendarDays(_weekStart, -7),
+                  ),
+                  onNext: () => setState(
+                    () => _weekStart = addCalendarDays(_weekStart, 7),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                AppSectionTitle(s.tasksRooms),
+                TaskCategoryGrid(
+                  customCategories: categories,
+                  selected: _category,
+                  onSelect: (category) => setState(
+                    () => _category = _category == category ? null : category,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                CustomPaint(
+                  painter: const _DashedCategoryBorder(),
+                  child: TextButton(
+                    onPressed: ready ? _addCategory : null,
+                    child: AppLabel(
+                      s.tasksAddCategory,
+                      color: AppColors.navyA(.45),
+                      size: 9,
+                    ),
+                  ),
+                ),
+                if (categoryState.hasError)
+                  HouseholdLoadFailure(
+                    onRetry: () => ref.invalidate(taskCategoriesProvider),
+                  ),
+                const SizedBox(height: 32),
+              ],
               AppSectionTitle(
-                s.householdAssignee,
-                trailing: _person == null
+                switch (_view) {
+                  _TaskView.week => s.tasksWeeklyTitle,
+                  _TaskView.upcoming => s.tasksTodo,
+                  _TaskView.completed => s.tasksDone,
+                },
+                trailing: visible == null
                     ? null
-                    : Pressable(
-                        onTap: () => setState(() => _person = null),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(color: AppColors.goldA(0.3)),
-                            ),
-                          ),
-                          child: AppLabel(
-                            s.tasksClearFilter,
-                            color: AppColors.gold,
-                            size: 9,
-                          ),
-                        ),
+                    : AppLabel(
+                        s.tasksCount(visible.length),
+                        color: AppColors.navyA(0.4),
+                        size: 9,
                       ),
               ),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final width = (constraints.maxWidth - 36) / 4;
-                  return Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      for (final (index, person) in people.indexed)
-                        _MemberTile(
-                          width: width,
-                          name: person.name,
-                          color: index.isEven ? AppColors.navy : AppColors.gold,
-                          selected: _person == person.id,
-                          onTap: () => setState(
-                            () => _person = _person == person.id
-                                ? null
-                                : person.id,
-                          ),
+              if (busy || (state.isLoading && rows == null))
+                const AppLoadingIndicator(),
+              if (state.hasError && !state.isLoading)
+                HouseholdLoadFailure(
+                  onRetry: () => ref.invalidate(householdRowsProvider(_query)),
+                ),
+              if (visible != null && visible.isEmpty)
+                AppEmptyState(
+                  message: s.tasksAllClean,
+                  faIcon: FontAwesomeIcons.wandMagicSparkles,
+                ),
+              for (final row in visible ?? const <HouseholdRow>[])
+                _TaskCard(
+                  key: ValueKey(row['id']),
+                  row: row,
+                  assignee: row['assigned_to_both'] == true
+                      ? s.tasksBoth
+                      : row['assigned_to'] == null
+                      ? null
+                      : personName(
+                          row['assigned_to'],
+                          people,
+                          s.householdFormerMember,
                         ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 32),
-            ],
-          ],
-          AppSectionTitle(
-            switch (_view) {
-              _TaskView.week => s.tasksWeeklyTitle,
-              _TaskView.upcoming => s.tasksTodo,
-              _TaskView.completed => s.tasksDone,
-            },
-            trailing: visible == null
-                ? null
-                : AppLabel(
-                    s.tasksCount(visible.length),
-                    color: AppColors.navyA(0.4),
-                    size: 9,
+                  locale: locale,
+                  enabled: !busy,
+                  onToggle: (value) => setCompleted(
+                    HouseholdTable.tasks,
+                    row['id'] as String,
+                    value,
                   ),
+                  onOpen: () => _details(row, people, locale),
+                ),
+            ],
           ),
-          if (busy || (state.isLoading && rows == null))
-            const AppLoadingIndicator(),
-          if (state.hasError && !state.isLoading)
-            HouseholdLoadFailure(
-              onRetry: () => ref.invalidate(householdRowsProvider(_query)),
-            ),
-          if (visible != null && visible.isEmpty)
-            AppEmptyState(
-              message: s.tasksAllClean,
-              faIcon: FontAwesomeIcons.wandMagicSparkles,
-            ),
-          for (final row in visible ?? const <HouseholdRow>[])
-            _TaskCard(
-              key: ValueKey(row['id']),
-              row: row,
-              assignee: row['assigned_to'] == null
-                  ? null
-                  : personName(
-                      row['assigned_to'],
-                      people,
-                      s.householdFormerMember,
+          if (_editor case final editor?
+              when scope != null &&
+                  scope.workspace.id == editor.scope.workspace.id &&
+                  scope.session.uid == editor.scope.session.uid)
+            Positioned.fill(
+              child: ColoredBox(
+                color: AppColors.navyA(.35),
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: MediaQuery.paddingOf(context).top + 8,
+                  ),
+                  child: TaskEditor(
+                    key: ValueKey((scope.workspace.id, editor)),
+                    row: editor.row,
+                    initialDay: editor.day,
+                    initialCategory: _category,
+                    people: people,
+                    currentUser: scope.session.uid,
+                    customCategories: categories,
+                    onCancel: () => setState(() => _editor = null),
+                    onSave: (fields) => mutate(
+                      (repository, writeScope) => repository.save(
+                        writeScope,
+                        HouseholdTable.tasks,
+                        fields,
+                        id: editor.row?['id'] as String?,
+                      ),
                     ),
-              locale: locale,
-              enabled: !busy,
-              onToggle: (value) => setCompleted(
-                HouseholdTable.tasks,
-                row['id'] as String,
-                value,
+                  ),
+                ),
               ),
-              onOpen: () => _details(row, people, locale),
             ),
         ],
       ),
@@ -198,7 +244,9 @@ class _TasksViewState extends ConsumerState<TasksView> with HouseholdActions {
           (
             FontAwesomeIcons.solidUser,
             s.householdAssignee,
-            row['assigned_to'] == null
+            row['assigned_to_both'] == true
+                ? s.tasksBoth
+                : row['assigned_to'] == null
                 ? s.householdUnassigned
                 : personName(
                     row['assigned_to'],
@@ -293,7 +341,7 @@ class _TasksViewState extends ConsumerState<TasksView> with HouseholdActions {
     );
     if (!mounted) return;
     if (action == 'edit') {
-      await openEditor(HouseholdTable.tasks, row: row);
+      _openTaskEditor(row);
     } else if (action == 'delete') {
       await deleteRecord(HouseholdTable.tasks, row['id'] as String);
     }
@@ -454,79 +502,85 @@ class _WeekNavigator extends StatelessWidget {
   }
 }
 
-/// Filter tile in the style of the original zone grid (`p-3 rounded-2xl`,
-/// selected `bg-royal shadow-lg scale-105`).
-class _MemberTile extends StatelessWidget {
-  const _MemberTile({
-    required this.width,
-    required this.name,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-  final double width;
-  final String name;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
+class _DashedCategoryBorder extends CustomPainter {
+  const _DashedCategoryBorder();
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    selected: selected,
-    child: Pressable(
-      onTap: onTap,
-      semanticLabel: name,
-      child: AnimatedScale(
-        scale: selected ? 1.05 : 1,
-        duration: AppMotion.quick,
-        child: AnimatedContainer(
-          duration: AppMotion.quick,
-          width: width,
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.navy : AppColors.paper,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? AppColors.navy : AppColors.goldA(0.1),
-              width: 2,
-            ),
-            boxShadow: selected ? AppShadows.lg : AppShadows.soft,
-          ),
-          child: Column(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(8),
-                  boxShadow: AppShadows.sm,
-                ),
-                alignment: Alignment.center,
-                child: const FaIcon(
-                  FontAwesomeIcons.solidUser,
-                  size: 12,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                name.toUpperCase(),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: AppTypography.label(
-                  selected ? Colors.white : AppColors.navyA(0.6),
-                  8,
-                  -0.05,
-                ),
-              ),
-            ],
-          ),
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(1),
+          const Radius.circular(16),
+        ),
+      );
+    final paint = Paint()
+      ..color = AppColors.goldA(.45)
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+    for (final metric in path.computeMetrics()) {
+      for (var start = 0.0; start < metric.length; start += 10) {
+        canvas.drawPath(metric.extractPath(start, start + 5), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedCategoryBorder oldDelegate) => false;
+}
+
+class _AddTaskCategoryDialog extends StatefulWidget {
+  const _AddTaskCategoryDialog();
+
+  @override
+  State<_AddTaskCategoryDialog> createState() => _AddTaskCategoryDialogState();
+}
+
+class _AddTaskCategoryDialogState extends State<_AddTaskCategoryDialog> {
+  final _name = TextEditingController();
+  final _form = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    return AppDialog(
+      title: s.tasksAddCategory,
+      icon: FontAwesomeIcons.plus,
+      actions: [
+        AppButton(
+          s.cancel,
+          outlined: true,
+          onPressed: () => Navigator.pop(context),
+        ),
+        AppButton(
+          s.save,
+          tone: AppButtonTone.gold,
+          onPressed: () {
+            if (_form.currentState!.validate()) {
+              Navigator.pop(context, _name.text.trim());
+            }
+          },
+        ),
+      ],
+      child: Form(
+        key: _form,
+        child: AppTextField(
+          label: s.tasksCategoryName,
+          controller: _name,
+          validator: (value) {
+            final length = (value ?? '').trim().runes.length;
+            return length < 1 || length > 40 ? s.tasksCategoryRequired : null;
+          },
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Task card: `border-2 border-gold/10 rounded-2xl`, royal stripe (gold when
@@ -557,11 +611,9 @@ class _TaskCard extends StatelessWidget {
     final due = row['due_on'] as String?;
     final overdue =
         !done && due != null && due.compareTo(dayKey(DateTime.now())) < 0;
-    final priority = switch (row['priority']) {
-      'low' => s.householdLow,
-      'high' => s.householdHigh,
-      _ => s.householdNormal,
-    };
+    final category = taskCategoryName(context, taskCategoryOf(row));
+    final recurring =
+        row['recurrence'] == 'daily' || row['recurrence'] == 'weekly';
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: AppEntrance(
@@ -668,15 +720,27 @@ class _TaskCard extends StatelessWidget {
                                 ),
                               Row(
                                 children: [
-                                  Text(
-                                    priority.toUpperCase(),
-                                    style: AppTypography.label(
-                                      AppColors.gray400,
-                                      8,
-                                      0.1,
-                                      FontWeight.w900,
+                                  Flexible(
+                                    child: Text(
+                                      category.toUpperCase(),
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 1,
+                                      style: AppTypography.label(
+                                        AppColors.gray400,
+                                        8,
+                                        0.1,
+                                        FontWeight.w900,
+                                      ),
                                     ),
                                   ),
+                                  if (recurring) ...[
+                                    const SizedBox(width: 5),
+                                    const Icon(
+                                      Icons.repeat,
+                                      size: 11,
+                                      color: AppColors.gold,
+                                    ),
+                                  ],
                                   if (due != null) ...[
                                     const SizedBox(width: 8),
                                     Text(

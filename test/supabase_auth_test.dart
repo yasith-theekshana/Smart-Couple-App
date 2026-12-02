@@ -394,7 +394,7 @@ void main() {
         HouseholdTable.calendar,
         3,
       ),
-      ('Household', FontAwesomeIcons.broom.data, HouseholdTable.tasks, 4),
+      ('Tasks', FontAwesomeIcons.broom.data, HouseholdTable.tasks, 4),
     ]) {
       final shortcut = find.descendant(
         of: find.byType(DashboardShortcutRow),

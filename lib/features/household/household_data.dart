@@ -72,6 +72,14 @@ final shoppingListsProvider = FutureProvider.autoDispose<List<ShoppingList>>((
 
 /// Broadcast event of the shopping lists table.
 const shoppingListEvent = 'shopping_lists';
+const taskCategoryEvent = 'task_categories';
+
+final taskCategoriesProvider = FutureProvider.autoDispose<List<String>>((ref) {
+  final scope = ref.watch(householdScopeProvider);
+  final client = ref.watch(householdClientProvider);
+  if (scope == null || client == null) return const [];
+  return HouseholdRepository(client).taskCategories(scope);
+}, retry: (_, _) => null);
 
 /// Broadcast events of the finance tables (expenses and budgets are
 /// [HouseholdTable] events) and of workspace membership and settings.
@@ -99,6 +107,7 @@ final householdRealtimeProvider = Provider.autoDispose<void>((ref) {
     if (!ref.mounted) return;
     ref
       ..invalidate(householdRowsProvider)
+      ..invalidate(taskCategoriesProvider)
       ..invalidate(shoppingListsProvider);
     invalidateFinance(ref);
   }
@@ -107,6 +116,7 @@ final householdRealtimeProvider = Provider.autoDispose<void>((ref) {
     for (final table in HouseholdTable.values) table.table,
     ...financeEvents,
     shoppingListEvent,
+    taskCategoryEvent,
   ]) {
     channel.onBroadcast(event: event, callback: (_) => refreshRecords());
   }
@@ -150,6 +160,26 @@ class HouseholdRepository {
   final SupabaseClient client;
 
   void _verify(HouseholdScope scope) => verifyHouseholdScope(client, scope);
+
+  Future<List<String>> taskCategories(HouseholdScope scope) async {
+    _verify(scope);
+    final rows = await client
+        .from(taskCategoryEvent)
+        .select('name')
+        .eq('couple_id', scope.workspace.id)
+        .order('name');
+    _verify(scope);
+    return [for (final row in rows) row['name'] as String];
+  }
+
+  Future<void> addTaskCategory(HouseholdScope scope, String name) async {
+    _verify(scope);
+    await client.from(taskCategoryEvent).insert({
+      'couple_id': scope.workspace.id,
+      'name': name,
+    });
+    _verify(scope);
+  }
 
   Future<List<HouseholdRow>> load(
     HouseholdScope scope,

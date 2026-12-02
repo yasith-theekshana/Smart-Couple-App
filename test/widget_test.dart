@@ -320,7 +320,7 @@ void main() {
       ('Finances', 'Finances'),
       ('Shopping', 'Shopping'),
       ('Agenda', 'Calendar'),
-      ('Household', 'Household'),
+      ('Tasks', 'Tasks'),
       ('Home', 'Florian & Sophie'),
     ]) {
       await tester.tap(find.byTooltip(label));

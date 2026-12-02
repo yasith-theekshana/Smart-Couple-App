@@ -32,7 +32,7 @@ Build automation can generate the same file or pass each value with `--dart-defi
 
 Normal startup initializes the configured Supabase cloud client. French is the default. Confirmed members open **Home**, where the workspace card opens the existing couple workspace. Verified users without a workspace see incoming invitations or workspace creation. **Account settings** contains profile editing and sign-out.
 
-Finance, Shopping, Household, and Calendar use the configured Supabase project. The normal build enables them automatically. A disposable development project must have the household migrations through `20261129000700` applied before opening these screens.
+Finance, Shopping, Tasks, and Calendar use the configured Supabase project. The normal build enables them automatically. Apply the repository migrations to a disposable development project before opening these screens. The Tasks room categories, shared assignments, and recurrence require `20261202000100_task_categories_and_recurrence.sql`.
 
 Account settings send password changes through the verified email recovery flow. Add `PRIVACY_POLICY_URL`, `TERMS_URL`, and `SUPPORT_URL` to the same Dart configuration only when the project owner has supplied the official HTTPS destinations.
 
