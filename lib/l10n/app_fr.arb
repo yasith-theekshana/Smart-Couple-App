@@ -455,6 +455,7 @@
   },
   "tasksAllClean": "Tout est propre !",
   "tasksClearFilter": "Effacer",
+  "tasksNoCategoryTasks": "Aucune tâche cette semaine dans la zone {category}.",
   "tasksDetails": "Détails de la tâche",
   "taskNew": "Nouvelle tâche",
   "taskEdit": "Modifier la tâche",

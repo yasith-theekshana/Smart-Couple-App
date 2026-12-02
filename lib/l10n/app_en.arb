@@ -457,6 +457,12 @@
   },
   "tasksAllClean": "All clean and tidy!",
   "tasksClearFilter": "Clear",
+  "tasksNoCategoryTasks": "No {category} tasks for this week.",
+  "@tasksNoCategoryTasks": {
+    "placeholders": {
+      "category": { "type": "String" }
+    }
+  },
   "tasksDetails": "Task details",
   "taskNew": "New Task",
   "taskEdit": "Edit Task",

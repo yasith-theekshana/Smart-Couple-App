@@ -117,13 +117,23 @@ class _TasksViewState extends ConsumerState<TasksView> with HouseholdActions {
                   ),
                 ),
                 const SizedBox(height: 24),
-                AppSectionTitle(s.tasksRooms),
+                AppSectionTitle(
+                  s.tasksRooms,
+                  trailing: _category == null
+                      ? null
+                      : TextButton(
+                          onPressed: () => setState(() => _category = null),
+                          child: AppLabel(
+                            s.tasksClearFilter,
+                            color: AppColors.gold,
+                            size: 9,
+                          ),
+                        ),
+                ),
                 TaskCategoryGrid(
                   customCategories: categories,
                   selected: _category,
-                  onSelect: (category) => setState(
-                    () => _category = _category == category ? null : category,
-                  ),
+                  onSelect: (category) => setState(() => _category = category),
                 ),
                 const SizedBox(height: 16),
                 CustomPaint(
@@ -165,12 +175,16 @@ class _TasksViewState extends ConsumerState<TasksView> with HouseholdActions {
                 ),
               if (visible != null && visible.isEmpty)
                 AppEmptyState(
-                  message: s.tasksAllClean,
+                  message: _category == null
+                      ? s.tasksAllClean
+                      : s.tasksNoCategoryTasks(
+                          taskCategoryName(context, _category!),
+                        ),
                   faIcon: FontAwesomeIcons.wandMagicSparkles,
                 ),
               for (final row in visible ?? const <HouseholdRow>[])
                 _TaskCard(
-                  key: ValueKey(row['id']),
+                  key: ValueKey(row['id'] as String),
                   row: row,
                   assignee: row['assigned_to_both'] == true
                       ? s.tasksBoth
@@ -189,6 +203,8 @@ class _TasksViewState extends ConsumerState<TasksView> with HouseholdActions {
                     value,
                   ),
                   onOpen: () => _details(row, people, locale),
+                  onDelete: () =>
+                      deleteRecord(HouseholdTable.tasks, row['id'] as String),
                 ),
             ],
           ),
@@ -594,6 +610,7 @@ class _TaskCard extends StatelessWidget {
     required this.enabled,
     required this.onToggle,
     required this.onOpen,
+    required this.onDelete,
     super.key,
   });
   final HouseholdRow row;
@@ -602,6 +619,7 @@ class _TaskCard extends StatelessWidget {
   final bool enabled;
   final ValueChanged<bool> onToggle;
   final VoidCallback onOpen;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -646,7 +664,7 @@ class _TaskCard extends StatelessWidget {
                   ),
                 ),
                 Padding(
-                  padding: EdgeInsets.fromLTRB(16, 16, done ? 96 : 16, 16),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
                   child: Row(
                     children: [
                       Semantics(
@@ -771,59 +789,74 @@ class _TaskCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  right: 16,
-                  top: 0,
-                  bottom: 0,
-                  child: Center(
-                    child: AnimatedSwitcher(
-                      duration: AppMotion.fade,
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: ScaleTransition(
-                          scale: Tween(begin: 0.8, end: 1.0).animate(animation),
-                          child: child,
-                        ),
-                      ),
-                      child: done
-                          ? Container(
-                              key: const ValueKey('done'),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.gold,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.white),
-                                boxShadow: AppShadows.sm,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    s.tasksDoneBadge.toUpperCase(),
-                                    style: AppTypography.label(
-                                      Colors.white,
-                                      9,
-                                      0.05,
-                                      FontWeight.w900,
+                      const SizedBox(width: 8),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          IconButton(
+                            tooltip: s.householdDelete,
+                            onPressed: enabled ? onDelete : null,
+                            icon: const FaIcon(
+                              FontAwesomeIcons.solidTrashCan,
+                              size: 14,
+                            ),
+                            color: AppColors.error,
+                          ),
+                          AnimatedSwitcher(
+                            duration: AppMotion.fade,
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: ScaleTransition(
+                                    scale: Tween(
+                                      begin: 0.8,
+                                      end: 1.0,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
+                            child: done
+                                ? Container(
+                                    key: const ValueKey('done'),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
                                     ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.gold,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: Colors.white),
+                                      boxShadow: AppShadows.sm,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          s.tasksDoneBadge.toUpperCase(),
+                                          style: AppTypography.label(
+                                            Colors.white,
+                                            9,
+                                            0.05,
+                                            FontWeight.w900,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        const FaIcon(
+                                          FontAwesomeIcons.checkDouble,
+                                          size: 10,
+                                          color: Colors.white,
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : const SizedBox.shrink(
+                                    key: ValueKey('pending'),
                                   ),
-                                  const SizedBox(width: 4),
-                                  const FaIcon(
-                                    FontAwesomeIcons.checkDouble,
-                                    size: 10,
-                                    color: Colors.white,
-                                  ),
-                                ],
-                              ),
-                            )
-                          : const SizedBox.shrink(key: ValueKey('pending')),
-                    ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ],
