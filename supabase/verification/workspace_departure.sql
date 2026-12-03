@@ -25,6 +25,24 @@ end $$;
 
 set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000002';
 select public.accept_partner_invitation(current_setting('smartcouple.departure_invitation')::uuid);
+select public.leave_workspace(current_setting('smartcouple.departure_workspace')::uuid);
+do $$ begin
+  assert not exists (select from public.expenses where couple_id =
+    current_setting('smartcouple.departure_workspace')::uuid);
+end $$;
+
+set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000001';
+do $$ begin
+  assert (select created_by = auth.uid() and archived_at is null
+    from public.couples where id = current_setting('smartcouple.departure_workspace')::uuid);
+  assert (select amount_minor = 500 from public.expenses where couple_id =
+    current_setting('smartcouple.departure_workspace')::uuid);
+end $$;
+select set_config('smartcouple.departure_invitation',
+  public.create_partner_invitation(current_setting('smartcouple.departure_workspace')::uuid,
+  'departure-partner@example.invalid')::text, true);
+set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000002';
+select public.accept_partner_invitation(current_setting('smartcouple.departure_invitation')::uuid);
 
 set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000001';
 select public.leave_workspace(current_setting('smartcouple.departure_workspace')::uuid);
@@ -59,5 +77,29 @@ do $$ begin
     current_setting('smartcouple.departure_workspace')::uuid);
   assert not exists (select from public.invitations where couple_id =
     current_setting('smartcouple.departure_workspace')::uuid and status = 'pending');
+end $$;
+set local role authenticated;
+set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000002';
+do $$ begin
+  assert not smartcouple_private.is_verified();
+  assert not exists (select from public.expenses where couple_id =
+    current_setting('smartcouple.departure_workspace')::uuid);
+end $$;
+set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000003';
+select set_config('smartcouple.sole_workspace', public.create_couple('Sole departure')::text, true);
+select set_config('smartcouple.sole_invitation',
+  public.create_partner_invitation(current_setting('smartcouple.sole_workspace')::uuid,
+  'unregistered@example.invalid')::text, true);
+select public.leave_workspace(current_setting('smartcouple.sole_workspace')::uuid);
+do $$ begin
+  assert not exists (select from public.couples where id = current_setting('smartcouple.sole_workspace')::uuid);
+end $$;
+
+reset role;
+do $$ begin
+  assert (select archived_at is not null and created_by is null from public.couples
+    where id = current_setting('smartcouple.sole_workspace')::uuid);
+  assert (select status = 'revoked' from public.invitations
+    where id = current_setting('smartcouple.sole_invitation')::uuid);
 end $$;
 rollback;

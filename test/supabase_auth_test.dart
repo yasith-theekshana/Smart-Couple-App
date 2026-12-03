@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,8 +17,11 @@ import 'package:smart_couple/features/household/shopping_view.dart';
 import 'package:smart_couple/features/household/tasks_view.dart';
 import 'package:smart_couple/app/router/app_router.dart';
 import 'package:smart_couple/features/authentication/application/auth_repository.dart';
+import 'package:smart_couple/features/authentication/application/registration_legal.dart';
 import 'package:smart_couple/features/authentication/application/supabase_auth_repository.dart';
 import 'package:smart_couple/features/authentication/presentation/auth_screens.dart';
+import 'package:smart_couple/features/authentication/presentation/legal_document_sheet.dart';
+import 'package:smart_couple/l10n/app_localizations.dart';
 import 'package:smart_couple/features/couple/application/supabase_workspace_providers.dart';
 import 'package:smart_couple/features/couple/application/partner_invitation_providers.dart';
 import 'package:smart_couple/features/couple/data/couple_workspace.dart';
@@ -139,6 +143,20 @@ class _LoadingProfile implements SupabaseProfileRepository {
 
 class _TestWorkspace implements SupabaseWorkspaceRepository {
   CoupleWorkspace? _workspace;
+  String? photoAttempt;
+
+  @override
+  Future<void> savePhoto(
+    AuthSession session,
+    String workspaceId,
+    Uint8List photo,
+  ) async {
+    photoAttempt = workspaceId;
+    throw const PostgrestException(
+      message: 'Missing photo RPC',
+      code: 'PGRST202',
+    );
+  }
 
   @override
   Future<CoupleWorkspace?> load(AuthSession session) async => _workspace;
@@ -147,9 +165,8 @@ class _TestWorkspace implements SupabaseWorkspaceRepository {
   Future<CoupleWorkspace> create(
     AuthSession session,
     String name,
-    String currency, {
-    Uint8List? photo,
-  }) async {
+    String currency,
+  ) async {
     return _workspace = CoupleWorkspace(
       id: 'workspace',
       name: name,
@@ -235,7 +252,142 @@ class _TestInvitations extends Fake implements PartnerInvitationRepository {
       'Morgan';
 }
 
+const _testAgreement = (
+  privacyId: 'privacy-fixture',
+  privacyVersion: '1',
+  termsId: 'terms-fixture',
+  termsVersion: '2',
+  language: 'fr',
+);
+
 void main() {
+  testWidgets(
+    'Signup preserves the draft and requires current legal versions',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Map? signup;
+      final setup = fixture((request) async {
+        signup = jsonDecode(request.body) as Map;
+        return _json(_user);
+      });
+      String? version;
+      RegistrationLegal documents() {
+        LegalDocument document(String id, String title, {String? english}) =>
+            LegalDocument(
+              id: id,
+              version: version!,
+              effectiveOn: DateTime(2026, 12, 2),
+              titleFr: title,
+              contentFr: 'Texte juridique',
+              titleEn: english,
+              contentEn: english == null ? null : 'Legal text',
+            );
+        return version == null
+            ? const RegistrationLegal(null, null)
+            : RegistrationLegal(
+                document('privacy', 'Confidentialité'),
+                document('terms', 'Conditions', english: 'Terms fixture'),
+              );
+      }
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(setup.repository),
+            activeSupabaseAuthProvider.overrideWithValue(setup.repository),
+            registrationLegalProvider.overrideWith((ref) async => documents()),
+          ],
+          child: const MaterialApp(
+            locale: Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: AuthFormScreen(AuthMode.register),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      for (final (index, value) in [
+        'Camille',
+        'camille@example.test',
+        'fixture-password',
+        'fixture-password',
+      ].indexed) {
+        await tester.enterText(fields.at(index), value);
+      }
+      await tester.pumpAndSettle();
+      final button = find.widgetWithText(AppButton, 'CREATE ACCOUNT');
+      expect(tester.widget<AppButton>(button).onPressed, isNull);
+      expect(
+        find.textContaining('current legal documents are unavailable'),
+        findsOneWidget,
+      );
+      version = '1';
+      await tester.ensureVisible(find.text('Try again'));
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      final checkbox = find.byType(Checkbox);
+      expect(tester.widget<Checkbox>(checkbox).value, isFalse);
+      expect(tester.widget<AppButton>(button).onPressed, isNull);
+      for (final (link, document) in [
+        ('Privacy Policy', 'CONFIDENTIALITÉ'),
+        ('Terms and Conditions', 'TERMS FIXTURE'),
+      ]) {
+        final rowText = tester.widget<Text>(
+          find.descendant(
+            of: find.byType(LegalAgreementRow),
+            matching: find.byType(Text),
+          ),
+        );
+        final spans = (rowText.textSpan! as TextSpan).children!
+            .cast<TextSpan>();
+        (spans.singleWhere((span) => span.text == link).recognizer!
+                as TapGestureRecognizer)
+            .onTap!();
+        await tester.pumpAndSettle();
+        expect(find.text(document), findsOneWidget);
+        expect(
+          find.textContaining(
+            link == 'Privacy Policy' ? 'FRANÇAIS' : 'ENGLISH',
+          ),
+          findsWidgets,
+        );
+        await tester.tap(find.text('CANCEL'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<Checkbox>(checkbox).value, isFalse);
+        expect(
+          tester.widget<TextFormField>(fields.at(1)).controller?.text,
+          'camille@example.test',
+        );
+      }
+      await tester.ensureVisible(checkbox);
+      await tester.tap(checkbox);
+      await tester.pumpAndSettle();
+      version = '2';
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(signup, isNull);
+      expect(tester.widget<Checkbox>(checkbox).value, isFalse);
+      expect(find.textContaining('have been updated'), findsOneWidget);
+      await tester.ensureVisible(checkbox);
+      await tester.tap(checkbox);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect((signup!['data'] as Map)['registration_agreement'], {
+        'accepted': true,
+        'language': 'en',
+        'privacy': {'id': 'privacy', 'version': '2'},
+        'terms': {'id': 'terms', 'version': '2'},
+      });
+      expect(setup.auth.currentSession, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('Browser confirmation offers sign-in with the pending email', (
     tester,
   ) async {
@@ -250,6 +402,7 @@ void main() {
       'camille@example.test',
       'fixture-password',
       'fr',
+      agreement: _testAgreement,
     );
     await tester.pumpWidget(
       ProviderScope(
@@ -482,7 +635,8 @@ void main() {
       'en',
     );
     final profileBack = find.byTooltip('Back');
-    await tester.ensureVisible(profileBack);
+    await tester.drag(find.byType(ListView).first, const Offset(0, 700));
+    await tester.pumpAndSettle();
     await tester.tap(profileBack);
     await tester.pumpAndSettle();
     expect(router.state.uri.path, '/');
@@ -494,6 +648,62 @@ void main() {
     expect(container.read(supabaseWorkspaceProvider).asData?.value, isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'A failed optional photo upload preserves the created workspace',
+    (tester) async {
+      final setup = fixture((_) async => _json({}));
+      final profiles = _LoadingProfile();
+      profiles.result.complete(
+        const UserProfile(
+          uid: 'user-id',
+          username: 'Camille',
+          email: 'camille@example.test',
+          preferredLanguage: 'en',
+        ),
+      );
+      final workspaces = _TestWorkspace();
+      await setup.auth.setInitialSession(jsonEncode(_session()));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(setup.repository),
+            activeSupabaseAuthProvider.overrideWithValue(setup.repository),
+            supabaseProfileRepositoryProvider.overrideWithValue(profiles),
+            supabaseWorkspaceRepositoryProvider.overrideWithValue(workspaces),
+            partnerInvitationRepositoryProvider.overrideWithValue(
+              _TestInvitations(workspaces),
+            ),
+            incomingInvitationsProvider.overrideWith((ref) => const []),
+          ],
+          child: const SmartCoupleApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SmartCoupleApp)),
+      );
+      var uploadFailed = false;
+      await container
+          .read(supabaseWorkspaceProvider.notifier)
+          .save(
+            'user-id',
+            null,
+            'Our workspace',
+            'EUR',
+            photo: Uint8List.fromList([7]),
+            onOptionalPhotoFailure: () => uploadFailed = true,
+          );
+      await tester.pumpAndSettle();
+      expect(uploadFailed, isTrue);
+      expect(workspaces.photoAttempt, 'workspace');
+      expect(
+        container.read(supabaseWorkspaceProvider).requireValue?.name,
+        'Our workspace',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'A pending invitation precedes onboarding and acceptance opens the shared workspace',
@@ -559,6 +769,12 @@ void main() {
       expect(body['data'], {
         'display_name': 'Camille',
         'preferred_language': 'fr',
+        'registration_agreement': {
+          'accepted': true,
+          'language': 'fr',
+          'privacy': {'id': 'privacy-fixture', 'version': '1'},
+          'terms': {'id': 'terms-fixture', 'version': '2'},
+        },
       });
       expect(body['code_challenge_method'], 's256');
       return _json({'code': 'user_already_exists', 'msg': 'Private'}, 422);
@@ -568,6 +784,7 @@ void main() {
       ' CAMILLE@example.test ',
       'fixture-password',
       'fr',
+      agreement: _testAgreement,
     );
     expect(setup.repository.flow.value.pendingEmail, 'camille@example.test');
     expect(setup.auth.currentSession, isNull);
@@ -659,6 +876,7 @@ void main() {
       'camille@example.test',
       'fixture-password',
       'fr',
+      agreement: _testAgreement,
     );
     await setup.repository.handleCallback(
       Uri.parse('https://evil.example/confirm?code=ignored'),

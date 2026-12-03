@@ -866,3 +866,51 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 - **Data.** The library query now also selects `content_fr` and `content_en` to measure reading time, then drops the bodies from memory. No migration.
 - **Tests.** `flutter analyze`: no issues. `flutter test`: 86/86 plus the new `test/article_reading_time_test.dart` (2/2).
   - **Emulator.** Debug APK installed on `emulator-5554` against production: the dashboard showed the published article card under "View all", and the library showed it with "3 min · Read" and the gold outline. The reader was not opened.
+
+### 2026-12-02 SLST — System audit refresh
+
+- Audited `new/uii` at `b74bd4a`. Static analysis was clean, all 90 Flutter tests passed, and the Android debug and web builds succeeded. The current web build rendered in isolated Chrome. A fresh Android run reached signed-in Home with Impeller disabled before the emulator later disconnected.
+- All 18 migrations applied in disposable SQL. Seven existing SQL suites and supplemental workspace-photo and task-recurrence checks passed. Production read-only checks confirmed deployed Finance, Tasks and article migrations and row-level security on all 19 public tables.
+- **Open release items.** Workspace-photo migration and workspace departure remain pending in production, and the deletion endpoint returns 404. Play release also needs the external account-deletion path, privacy configuration and upload signing. Web confirmation and recovery still use the Android callback scheme.
+- **Reports.** [Full audit](FULL_PROJECT_AUDIT.md#system-audit-refresh--2026-12-02-slst) and [test results](AUDIT_TEST_RESULTS.md#2026-12-02-slst--system-audit-refresh-revision-b74bd4a). Production access was read-only. Prior status history was preserved.
+
+## 2026-12-03 00:41:57 +05:30 · Administration expansion in development
+- Recovery checkpoint at b74bd4a. New canonical migration 20261203000000 adds narrowly scoped operations access, announcements, APK release configuration and legal revisions. Independent registration-agreement migration remains outside this expansion. No production deployment.
+- Integrated Android update checks and dismissible Home announcements locally. Legal reader wiring and verification are underway.
+
+## 2026-12-03 09:58:55 +05:30 · Production administration expansion schema
+- The owner explicitly approved only 20261203000000_administration_modules.sql. Disposable SQL verification and a fresh isolated production dry run passed. Applied that one migration to rcloiccaojcbohrfcjxx. No legal content, announcements, or APK settings were seeded. Separate registration-agreement, workspace-departure, and workspace-photo migrations were excluded.
+
+### 2026-12-03 SLST — Registration agreement and Android restart checkpoint
+
+- **Admin deployment diagnosis.** The recorded Vercel URL responded with HTTP 200, but Chrome showed “Configuration required” on the sign-in, dashboard, and recovery routes at the time of inspection. The deployed bundle lacked the expected Supabase project URL. The local admin checkout had both required environment variables. A working production sign-in and Vercel dashboard settings were not verified in that check.
+- **Registration agreement.** Local Flutter code adds the unchecked bilingual agreement and links to the shared legal reader. It checks the current version IDs before signup and requires renewed agreement if they change. Migration `20261203000100_registration_agreements.sql` records separate privacy acknowledgements and terms acceptances using the Auth user ID and a database timestamp. The disposable SQL suite passed. The migration remains outside the approved administration-schema deployment recorded above. Initial legal publication, live Auth verification, and signed APK delivery remain pending.
+- **Android restart.** The current debug APK built and installed on Pixel 7 (`emulator-5554`) with Impeller disabled. After a black screen was reported, the emulator display was woken and SmartCouple was force-stopped and relaunched. A fresh UI snapshot confirmed visible app controls. App data was preserved.
+
+### 2026-12-03 22:47:19 SLST — Critical audit baseline and production inspection
+
+- Flutter branch `new/uii` at `b74bd4a` and Admin Panel branch `live-supabase-integration` at `7901bd1`. Both contained uncommitted work. Saved the HEAD references, tracked and staged patches, and nonignored untracked files to `build/critical-audit-baseline.zip`.
+- Read the audit, test evidence, migration plan, integration guide and both status histories. Linked production migration listing verified administration version 20261203000000 and identified 20261129000900, 20261202000200 and 20261203000100 as local only. The local photo filename is 20261202000200_workspace_photos.sql.
+- Started the local verification and Android investigation. Pixel emulator-5554 is connected. Retained logs show an earlier successful frame after restart; the reported black screen has no established root cause.
+
+### 2026-12-03 23:05:27 SLST — Critical audit local changes and deployment preparation
+
+- Flutter branch `new/uii` at `b74bd4a`. Admin Panel branch `live-supabase-integration` at `7901bd1` was inspected without edits.
+- Privacy and Terms had no current effective production version. Prepared English and French owner-review drafts and a proposed retention lifecycle in `LEGAL_PUBLICATION_DRAFTS.md`. The operator and support contacts, exact retention periods, and review approval remain outstanding. No publication occurred.
+- Production returned HTTP 404 for both photo table names. The pending `20261202000200_workspace_photos.sql` provisions only the workspace base64 data and RPCs. Updated the Flutter workspace repository, controller, screen and both locale files so workspace creation succeeds before attempting the optional photo and explains how to retry. Private Storage and profile photo integration remain open.
+- Extended `supabase/verification/workspace_departure.sql` for partner departure and voluntary last-member archival. Set explicit JWT verification for `delete-account` in `supabase/config.toml` and added malformed request rejection and an HTTP assertion. The production function list was empty.
+- A disposable PostgreSQL 17 database with Supabase service schema stubs passed the nine existing SQL suites and the membership and Finance concurrency scripts. Two isolated production dry runs proposed exactly one migration each, `20261203000100_registration_agreements.sql` and `20261129000900_workspace_departure.sql`. No production changes were applied. See `CRITICAL_AUDIT_DEPLOYMENT_PLAN.md`.
+- Built and installed a debug APK. The earlier installed APK rendered with Impeller on OpenGLES and with Impeller disabled. The debug reinstall default launch exceeded Android's initial wait during native asset and surface initialization, then rendered the signed-in Home. No Flutter exception was observed in the captured startup. The originally reported persistent black screen remains unconfirmed. No physical device was connected and Android release signing configuration was absent.
+
+### 2026-12-03 23:12:11 SLST — Critical audit Auth, deletion and regression verification
+
+- Flutter branch `new/uii` at `b74bd4a`. `flutter pub get`, `flutter analyze --no-pub`, `flutter test --no-pub` and `git diff --check` passed. The Flutter suite passed 92 tests, with the pre-existing offscreen Expense Save tap warning. The new test verifies that a failed optional photo RPC preserves the newly created workspace. Restored the pre-run dependency lock after verification.
+- Native disposable GoTrue and Mailpit verified rejection of signup without agreement, local email delivery and confirmation, new and existing account login, and exactly two versioned, language-specific acceptance records for the new user. No acceptance was backfilled for the existing account.
+- The actual deletion handler under the cached Edge Runtime verified missing auth, malformed JSON, target-ID rejection, password rejection, owner transfer, continued partner access, blocked access for the deleted identity, login rejection, retry rejection and last-member archival using disposable accounts. Database authorization used the staged PostgreSQL checks. Hosted gateway JWT behavior, full REST and Realtime service suites, live Storage, and the production account lifecycle remain pending.
+- Rebuilt the debug APK from the final tested Flutter changes. Android eventually reported 29 Home accessibility nodes on default Impeller. A later screenshot captured a black foreground frame with those nodes still available. This supports a display or surface lifecycle problem in the emulator. Renderer comparison is in progress.
+
+### 2026-12-03 23:26:35 SLST — Critical audit Android reproduction and remaining gates
+
+- Captured black frames on Pixel 7 with Impeller enabled and disabled, including a frame where SmartCouple still exposed all 29 Home accessibility nodes. A debug-only TextureView experiment also produced black frames on both foreground resumes and was reverted. Android Settings itself produced a black frame before recovery. This establishes an emulator-wide symptom; the underlying graphics or system failure remains undetermined.
+- Rebuilt and installed the standard-renderer debug APK again. A regular guest reboot left the emulator offline. Restarted the same AVD without its quick-boot snapshot using the runtime software GPU override and preserved its data. Android eventually completed boot, and native Settings rendered. SmartCouple still produced a black foreground frame afterward, so the workaround did not resolve the full issue. Physical-device testing and a signed release build remain pending. No release signing configuration was present.
+- A read-only production settings check found no configured public support email. Both legal drafts, the proposed lifecycle and the isolated rollout steps are recorded in `LEGAL_PUBLICATION_DRAFTS.md` and `CRITICAL_AUDIT_DEPLOYMENT_PLAN.md`. Confirm operator/contact and retention details for review before approval and publication. Private photo integration, hosted REST/Realtime and Storage verification, and separately approved deployment and live acceptance tests remain open.

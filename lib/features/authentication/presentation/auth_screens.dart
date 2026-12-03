@@ -1,3 +1,4 @@
+import '../../administration/published_legal.dart';
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -10,7 +11,9 @@ import '../../../app/theme/app_theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/auth_controllers.dart';
 import '../application/auth_repository.dart';
+import '../application/registration_legal.dart';
 import '../application/supabase_auth_repository.dart';
+import 'legal_document_sheet.dart';
 import '../../../core/widgets/brand.dart';
 import '../../../core/widgets/design_system.dart';
 
@@ -217,6 +220,18 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
   bool _showPassword = false;
   bool _showConfirmation = false;
   Object? _error;
+  LegalConsent? _agreement;
+  String? _legalNotice;
+
+  bool get _requiresAgreement =>
+      widget.mode == AuthMode.register &&
+      ref.read(activeSupabaseAuthProvider) != null;
+
+  bool get _validRegistrationFields =>
+      requiredText(context, _name.text) == null &&
+      emailError(context, _email.text) == null &&
+      _password.text.length >= 8 &&
+      _password.text == _confirmation.text;
 
   @override
   void dispose() {
@@ -231,6 +246,19 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
     FocusScope.of(context).unfocus();
     final email = _email.text.trim();
     final language = Localizations.localeOf(context).languageCode;
+    final requiresAgreement = _requiresAgreement;
+    final agreed = _agreement;
+    if (requiresAgreement &&
+        (agreed == null ||
+            agreed !=
+                ref
+                    .read(registrationLegalProvider)
+                    .asData
+                    ?.value
+                    .consent(language))) {
+      setState(() => _legalNotice = context.strings.legalAgreementRequired);
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -239,9 +267,20 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
     try {
       switch (widget.mode) {
         case AuthMode.register:
+          if (requiresAgreement &&
+              !await _verifyLegalVersions(agreed!, language)) {
+            return;
+          }
+          if (!mounted) return;
           await ref
               .read(registrationControllerProvider.notifier)
-              .submit(_name.text.trim(), email, _password.text, language);
+              .submit(
+                _name.text.trim(),
+                email,
+                _password.text,
+                language,
+                agreement: agreed,
+              );
         case AuthMode.login:
           await ref.read(loginControllerProvider).submit(email, _password.text);
         case AuthMode.reset:
@@ -255,9 +294,38 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
               .updateRecoveredPassword(_password.text);
       }
     } catch (error) {
+      if (mounted &&
+          requiresAgreement &&
+          agreed != null &&
+          error is AuthException &&
+          !await _verifyLegalVersions(agreed, language)) {
+        return;
+      }
       if (mounted) setState(() => _error = error);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool> _verifyLegalVersions(
+    LegalConsent agreed,
+    String language,
+  ) async {
+    final s = context.strings;
+    try {
+      final current = await ref.refresh(registrationLegalProvider.future);
+      if (!mounted) return false;
+      if (current.consent(language) == agreed) return true;
+      setState(() {
+        _agreement = null;
+        _legalNotice = current.consent(language) == null
+            ? null
+            : s.legalDocumentsUpdated;
+      });
+      return false;
+    } catch (_) {
+      // The provider exposes a retry state and the draft remains in this form.
+      return false;
     }
   }
 
@@ -277,6 +345,12 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
     final recovering = widget.mode == AuthMode.newPassword;
     final needsConfirmation = widget.mode == AuthMode.register || recovering;
     final authFlow = ref.watch(supabaseAuthFlowProvider);
+    final requiresAgreement = _requiresAgreement;
+    final legal = requiresAgreement
+        ? ref.watch(registrationLegalProvider)
+        : null;
+    final consent = legal?.asData?.value.consent(context.languageCode);
+    final checked = consent != null && _agreement == consent;
     final title = switch (widget.mode) {
       AuthMode.login => s.login,
       AuthMode.register => s.register,
@@ -311,6 +385,7 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Form(
                 key: _form,
+                onChanged: requiresAgreement ? () => setState(() {}) : null,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -370,7 +445,49 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                       ),
                     ],
                     const SizedBox(height: 16),
-                    AppButton(title, onPressed: _busy ? null : _submit),
+                    if (widget.mode == AuthMode.register && !requiresAgreement)
+                      Wrap(children: [
+                        TextButton(onPressed: () => showPublishedLegal(context, 'privacy'), child: Text(s.accountPrivacy)),
+                        TextButton(onPressed: () => showPublishedLegal(context, 'terms'), child: Text(s.accountTerms)),
+                      ]),
+                    if (requiresAgreement) ...[
+                      LegalAgreementRow(
+                        checked: checked,
+                        onChanged: _busy || consent == null
+                            ? null
+                            : (value) {
+                                setState(() {
+                                  _agreement = value ? consent : null;
+                                  _legalNotice = null;
+                                });
+                              },
+                      ),
+                      if (legal!.isLoading)
+                        const AppLoadingIndicator()
+                      else if (consent == null) ...[
+                        _AuthMessage(
+                          s.legalDocumentsUnavailable,
+                          isError: true,
+                        ),
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => ref.invalidate(registrationLegalProvider),
+                          child: Text(s.authRetry),
+                        ),
+                      ],
+                      if (_legalNotice case final notice?)
+                        _AuthMessage(notice, isError: true),
+                    ],
+                    AppButton(
+                      title,
+                      onPressed:
+                          _busy ||
+                              (requiresAgreement &&
+                                  (!checked || !_validRegistrationFields))
+                          ? null
+                          : _submit,
+                    ),
                     if (widget.mode == AuthMode.register)
                       TextButton(
                         onPressed: _busy

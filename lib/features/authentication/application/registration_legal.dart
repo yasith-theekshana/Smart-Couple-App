@@ -1,0 +1,95 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+enum LegalKind { privacy, terms }
+
+class LegalDocument {
+  const LegalDocument({
+    required this.id,
+    required this.version,
+    required this.effectiveOn,
+    required this.titleFr,
+    required this.contentFr,
+    this.titleEn,
+    this.contentEn,
+  });
+
+  factory LegalDocument.fromJson(Map<String, dynamic> row) => LegalDocument(
+    id: row['id'] as String,
+    version: row['version'] as String,
+    effectiveOn: DateTime.parse(row['effective_on'] as String),
+    titleFr: row['title_fr'] as String,
+    contentFr: row['content_fr'] as String,
+    titleEn: row['title_en'] as String?,
+    contentEn: row['content_en'] as String?,
+  );
+
+  final String id;
+  final String version;
+  final DateTime effectiveOn;
+  final String titleFr;
+  final String contentFr;
+  final String? titleEn;
+  final String? contentEn;
+
+  String displayedLanguage(String requested) =>
+      requested == 'en' && titleEn != null && contentEn != null ? 'en' : 'fr';
+}
+
+typedef LegalConsent = ({
+  String privacyId,
+  String privacyVersion,
+  String termsId,
+  String termsVersion,
+  String language,
+});
+
+class RegistrationLegal {
+  const RegistrationLegal(this.privacy, this.terms);
+  final LegalDocument? privacy;
+  final LegalDocument? terms;
+
+  LegalDocument? document(LegalKind kind) =>
+      kind == LegalKind.privacy ? privacy : terms;
+
+  LegalConsent? consent(String language) {
+    final policy = privacy;
+    final conditions = terms;
+    if (policy == null || conditions == null) return null;
+    return (
+      privacyId: policy.id,
+      privacyVersion: policy.version,
+      termsId: conditions.id,
+      termsVersion: conditions.version,
+      language: language == 'en' ? 'en' : 'fr',
+    );
+  }
+}
+
+final registrationLegalClientProvider = Provider<SupabaseClient?>(
+  (ref) => null,
+);
+
+Future<RegistrationLegal> loadRegistrationLegal(SupabaseClient client) async {
+  final data = await client.rpc<Map<String, dynamic>>(
+    'current_registration_legal',
+  );
+  LegalDocument? parse(String key) {
+    final row = data[key];
+    return row == null
+        ? null
+        : LegalDocument.fromJson(row as Map<String, dynamic>);
+  }
+
+  return RegistrationLegal(parse('privacy'), parse('terms'));
+}
+
+final registrationLegalProvider = FutureProvider.autoDispose<RegistrationLegal>(
+  (ref) async {
+    final client = ref.watch(registrationLegalClientProvider);
+    return client == null
+        ? const RegistrationLegal(null, null)
+        : loadRegistrationLegal(client);
+  },
+  retry: (_, _) => null,
+);

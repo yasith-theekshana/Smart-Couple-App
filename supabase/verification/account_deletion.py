@@ -34,8 +34,9 @@ def main():
         headers = {"Content-Type": "application/json", "apikey": PUBLIC_KEY}
         if token:
             headers["Authorization"] = "Bearer " + token
+        payload = body if isinstance(body, bytes) else json.dumps(body).encode()
         request_http = urllib.request.Request(
-            function_url, headers=headers, method="POST", data=json.dumps(body).encode(),
+            function_url, headers=headers, method="POST", data=payload,
         )
         try:
             with urllib.request.urlopen(request_http, timeout=15) as response:
@@ -44,7 +45,7 @@ def main():
             return error.code, json.load(error)["code"]
 
     try:
-        owner_id, _, owner_password, owner = account()
+        owner_id, owner_email, owner_password, owner = account()
         partner_id, partner_email, partner_password, partner = account()
         workspace = ok(rpc("create_couple", owner, workspace_name="Deletion fixture"))
         invitation = ok(rpc("create_partner_invitation", owner,
@@ -55,9 +56,17 @@ def main():
             "amount_minor": 500, "paid_by": owner_id,
         }))
         assert delete_account(None, {"password": owner_password}) == (401, "authentication_required")
+        assert delete_account(owner, b"{") == (400, "password_required")
         assert delete_account(owner, {"password": owner_password, "user_id": partner_id}) == (400, "password_required")
         assert delete_account(owner, {"password": "incorrect-password"}) == (403, "identity_check_failed")
         assert delete_account(owner, {"password": owner_password}) == (200, "account_deleted")
+        status, visible = request(f"/rest/v1/expenses?couple_id=eq.{workspace}", owner)
+        assert status in (401, 403) or (status == 200 and visible == [])
+        status, _ = request(
+            "/auth/v1/token?grant_type=password", method="POST",
+            data={"email": owner_email, "password": owner_password},
+        )
+        assert status in (400, 401, 403)
         roster = ok(request(f"/rest/v1/couple_members?couple_id=eq.{workspace}", partner))
         assert len(roster) == 1 and roster[0]["user_id"] == partner_id and roster[0]["role"] == "owner"
         expenses = ok(request(f"/rest/v1/expenses?couple_id=eq.{workspace}", partner))

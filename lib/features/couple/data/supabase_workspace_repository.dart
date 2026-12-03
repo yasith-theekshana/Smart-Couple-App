@@ -7,13 +7,17 @@ import '../../authentication/application/auth_repository.dart';
 import 'couple_workspace.dart';
 
 abstract interface class SupabaseWorkspaceRepository {
+  Future<void> savePhoto(
+    AuthSession session,
+    String workspaceId,
+    Uint8List photo,
+  );
   Future<CoupleWorkspace?> load(AuthSession session);
   Future<CoupleWorkspace> create(
     AuthSession session,
     String name,
-    String currency, {
-    Uint8List? photo,
-  });
+    String currency,
+  );
   Future<CoupleWorkspace> update(
     AuthSession session,
     CoupleWorkspace workspace,
@@ -130,19 +134,31 @@ class PostgrestWorkspaceRepository implements SupabaseWorkspaceRepository {
   }
 
   @override
+  Future<void> savePhoto(
+    AuthSession session,
+    String workspaceId,
+    Uint8List photo,
+  ) async {
+    _requireCaller(session);
+    await _client.rpc<void>(
+      'set_workspace_photo',
+      params: {
+        'workspace_id': workspaceId,
+        'workspace_photo': base64Encode(photo),
+      },
+    );
+  }
+
+  @override
   Future<CoupleWorkspace> create(
     AuthSession session,
     String name,
-    String currency, {
-    Uint8List? photo,
-  }) async {
+    String currency,
+  ) async {
     _requireCaller(session);
     final id = await _client.rpc<String>(
-      photo == null ? 'create_couple' : 'create_couple_with_photo',
-      params: {
-        ..._settings(name, currency),
-        if (photo != null) 'workspace_photo': base64Encode(photo),
-      },
+      'create_couple',
+      params: _settings(name, currency),
     );
     return _reload(session, id);
   }

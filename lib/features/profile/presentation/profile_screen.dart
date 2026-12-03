@@ -1,3 +1,4 @@
+import '../../administration/mobile_content.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -12,7 +13,9 @@ import '../../../app/theme/app_theme.dart';
 import '../../../core/widgets/design_system.dart';
 import '../../authentication/application/auth_controllers.dart';
 import '../../authentication/application/auth_repository.dart';
+import '../../authentication/application/registration_legal.dart';
 import '../../authentication/application/supabase_auth_repository.dart';
+import '../../administration/published_legal.dart';
 import '../../couple/application/supabase_workspace_providers.dart';
 import '../application/profile_providers.dart';
 import '../application/supabase_profile_providers.dart';
@@ -152,11 +155,6 @@ class _AccountPreferencesState extends ConsumerState<_AccountPreferences> {
     );
     final email = widget.email;
     final links = [
-      (
-        s.accountPrivacy,
-        _https(const String.fromEnvironment('PRIVACY_POLICY_URL')),
-      ),
-      (s.accountTerms, _https(const String.fromEnvironment('TERMS_URL'))),
       (s.accountSupport, _https(const String.fromEnvironment('SUPPORT_URL'))),
     ];
     return Column(
@@ -173,6 +171,15 @@ class _AccountPreferencesState extends ConsumerState<_AccountPreferences> {
                   label: s.accountChangePassword,
                   onTap: _sending ? null : () => _sendRecovery(email),
                 ),
+              for (final (label, kind) in [
+                (s.accountPrivacy, LegalKind.privacy),
+                (s.accountTerms, LegalKind.terms),
+              ])
+                _ActionRow(
+                  icon: FontAwesomeIcons.fileLines,
+                  label: label,
+                  onTap: () => showPublishedLegal(context, kind.name),
+                ),
               for (final (label, uri) in links)
                 if (uri != null)
                   _ActionRow(
@@ -180,6 +187,7 @@ class _AccountPreferencesState extends ConsumerState<_AccountPreferences> {
                     label: label,
                     onTap: () => _open(uri),
                   ),
+              const PublishedSupport(),
               if (accountDeletionEnabled) const AccountRemoval(),
             ],
           ),

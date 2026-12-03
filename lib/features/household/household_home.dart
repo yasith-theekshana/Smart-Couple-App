@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../core/widgets/design_system.dart';
+import '../administration/mobile_content.dart';
 import '../articles/presentation/published_article_screens.dart';
 import '../couple/application/partner_invitation_providers.dart';
 import '../home/presentation/home_screen.dart';
@@ -104,6 +105,7 @@ class HouseholdHome extends ConsumerWidget {
           greeting: greeting,
           onAccount: () => showProfileSheet(context),
         ),
+        MobileAnnouncements(uid: scope.session.uid),
         _WorkspaceCard(
           name: workspace.name,
           partner: partner,

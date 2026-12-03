@@ -48,6 +48,7 @@ class SupabaseWorkspaceController extends AsyncNotifier<CoupleWorkspace?> {
     String name,
     String currency, {
     Uint8List? photo,
+    void Function()? onOptionalPhotoFailure,
   }) async {
     final session = ref.read(authSessionProvider).asData?.value;
     if (session?.verified != true ||
@@ -64,7 +65,7 @@ class SupabaseWorkspaceController extends AsyncNotifier<CoupleWorkspace?> {
         ref.read(supabaseAuthFlowProvider).stage == AuthLinkStage.idle;
     try {
       final saved = workspace == null
-          ? await repository.create(session, name, currency, photo: photo)
+          ? await repository.create(session, name, currency)
           : await repository.update(
               session,
               workspace,
@@ -72,12 +73,16 @@ class SupabaseWorkspaceController extends AsyncNotifier<CoupleWorkspace?> {
               currency,
               photo: photo,
             );
+      if (stillCurrent() && workspace == null && photo != null) {
+        try {
+          await repository.savePhoto(session, saved.id, photo);
+        } catch (_) {
+          if (stillCurrent()) onOptionalPhotoFailure?.call();
+        }
+      }
       if (stillCurrent()) state = AsyncData(saved);
     } on PostgrestException catch (error) {
-      if (workspace == null &&
-          photo == null &&
-          error.code == '23505' &&
-          stillCurrent()) {
+      if (workspace == null && error.code == '23505' && stillCurrent()) {
         final existing = await repository.load(session);
         if (existing != null && stillCurrent()) {
           state = AsyncData(existing);

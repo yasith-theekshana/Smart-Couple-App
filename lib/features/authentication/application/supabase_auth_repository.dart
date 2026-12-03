@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth_repository.dart';
+import 'registration_legal.dart';
 
 const authCallbackOrigin = 'com.smartcouple.app://auth';
 
@@ -133,14 +134,36 @@ class SupabaseAuthRepository implements AuthRepository {
     String name,
     String email,
     String password,
-    String language,
-  ) async {
+    String language, {
+    LegalConsent? agreement,
+  }) async {
+    if (agreement == null) {
+      throw const AuthException(
+        'Registration agreement required',
+        code: 'legal_agreement_required',
+      );
+    }
     final address = _normalizeEmail(email);
     try {
       final response = await _auth.signUp(
         email: address,
         password: password,
-        data: {'display_name': name.trim(), 'preferred_language': language},
+        data: {
+          'display_name': name.trim(),
+          'preferred_language': language,
+          'registration_agreement': {
+            'accepted': true,
+            'language': agreement.language,
+            'privacy': {
+              'id': agreement.privacyId,
+              'version': agreement.privacyVersion,
+            },
+            'terms': {
+              'id': agreement.termsId,
+              'version': agreement.termsVersion,
+            },
+          },
+        },
         emailRedirectTo: '$authCallbackOrigin/confirm',
       );
       if (response.session != null) {

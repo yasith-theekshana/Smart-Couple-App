@@ -16,8 +16,14 @@ Deno.serve(async (request) => {
   try {
     const body = await request.text();
     if (body.length > 4096) return reply(400, 'password_required');
-    const data = JSON.parse(body);
-    if (!data || Object.keys(data).length !== 1 ||
+    let data: unknown;
+    try {
+      data = JSON.parse(body);
+    } catch {
+      return reply(400, 'password_required');
+    }
+    if (!data || typeof data !== 'object' || !('password' in data) ||
+        Object.keys(data).length !== 1 ||
         typeof data.password !== 'string' || !data.password || data.password.length > 1024) {
       return reply(400, 'password_required');
     }

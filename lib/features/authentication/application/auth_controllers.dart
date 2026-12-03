@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth_repository.dart';
+import 'registration_legal.dart';
+import 'supabase_auth_repository.dart';
 
 final registrationControllerProvider =
     NotifierProvider<RegistrationController, AsyncValue<void>>(
@@ -25,13 +27,23 @@ class RegistrationController extends Notifier<AsyncValue<void>> {
     String name,
     String email,
     String password,
-    String language,
-  ) async {
+    String language, {
+    LegalConsent? agreement,
+  }) async {
     state = const AsyncLoading();
     try {
-      await ref
-          .read(authRepositoryProvider)
-          .register(name, email, password, language);
+      final repository = ref.read(authRepositoryProvider);
+      if (repository is SupabaseAuthRepository) {
+        await repository.register(
+          name,
+          email,
+          password,
+          language,
+          agreement: agreement,
+        );
+      } else {
+        await repository.register(name, email, password, language);
+      }
       ref.read(verificationControllerProvider).recordInitialSend(email);
       state = const AsyncData(null);
     } catch (error, stack) {

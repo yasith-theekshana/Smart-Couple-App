@@ -659,3 +659,44 @@ New observations during this phase:
   - Production deployment of the three Finance migrations (owner approval; Option A or B).
   - The decision on `0800` and `0900`.
   - The read-only currency inventory.
+
+## System audit refresh — 2026-12-02 SLST
+
+Audited Flutter revision `b74bd4a` on `new/uii` against the linked production Supabase schema. This section records the current deployment and replaces the earlier readiness assessment for this revision. The original audit remains as history. The website prototype and the independent editorial admin application's frontend were outside this refresh. Production access was read-only.
+
+### Release decision
+
+**Hold a public release.** Workspace-photo upload is broken against the current production schema. Google Play release preparation still needs production signing, working account deletion with an external request path, and a configured privacy policy. Chrome launches successfully, but browser-native confirmation and recovery still need implementation and verification if the web version is published.
+
+| Priority | Finding | Evidence and correction |
+| --- | --- | --- |
+| P1 | Workspace photo is visible in the app while its backend is missing | Production returns 404 for `workspace_photos`, and migration `20261202000200` is absent. The workspace overview falls back to the heart, Workspace settings offers retry, and photo saves depend on the migration. Choosing a photo also switches the Create workspace request to the photo-aware RPC, so that optional choice can stop onboarding. Deploy the isolated migration and verify both partner roles, or gate the photo controls until deployment. See `workspace_photo_provider.dart:34`, `private_workspace_screen.dart:375,474–475`, `supabase_workspace_repository.dart`, and `20261202000200_workspace_photos.sql`. |
+| P1 for Play release | Account deletion and departure are incomplete in production | The account-deletion control defaults off, its endpoint returns 404, and `20261129000900` for workspace departure and deletion preparation is pending. Google Play requires discoverable in-app and external account-deletion request paths for apps that offer signup. Deploy and verify account deletion on a disposable project and then production with an approved test account. Publish the external request URL and confirm retention disclosures. [Google Play account deletion requirements](https://support.google.com/googleplay/android-developer/answer/13327111) |
+| P1 for release | Android release is configured with debug signing | `android/app/build.gradle.kts:35–38` points the release build type at the debug signing configuration. Set up the intended upload key and verify the signed release AAB. This audit built a debug APK. |
+| P1 for public web release | The browser build has no web-native email callback | Sign-up, resend, and recovery use the Android custom scheme in `supabase_auth_repository.dart:11,144,177,187`, and SDK URI detection is off in `main.dart:66`. The compiled web app rendered successfully in Chrome. That smoke run did not test Auth email delivery or recovery. Implement an allowlisted HTTPS web callback and verify PKCE completion in the browser before offering public web signup and recovery. |
+| P2 | The audited build has no configured privacy, terms or support links | These three values were absent in the local run configuration. The account screen only adds them when it receives valid HTTPS URLs in `profile_screen.dart:136–160`. Confirm official destinations and check the store build and listing. [Google Play user data policy](https://support.google.com/googleplay/android-developer/answer/10144311) |
+| P2 | Debug emulator startup is intermittent | The initial session exposed only four UI nodes. A fresh install and launch with `--no-enable-impeller` rendered Home, with startup frame skips in logcat. The emulator then went offline during module navigation. The cause is unconfirmed. Repeat cold and warm starts on a physical Android device and measure a profile build before attributing this to app rendering or performance. |
+| P2 | Finance warnings reflect the projection read immediately before saving | `finance_view.dart:1077–1114` and `expense_editor.dart:313–362` fetch an overview, confirm if needed, then perform a separate write. The warning is advisory and month-specific, and a partner can save during the interval between the check and write. If confirmation must stay accurate under simultaneous writes, bind it to a server-side projection or revalidate before commit. Recurring edits do not warn separately for every future month. |
+| P3 | Article list bandwidth grows with full article content | Both headline-list paths select both localized bodies for reading time, and the main list has no pagination in `published_article_screens.dart:45–77`. As published content grows, index entries can carry reading-time fields instead of article bodies. The reader currently renders Markdown without an `onTapLink` handler at lines 419–425, so link navigation remains unset. |
+
+### Coverage and verification
+
+| Area | Current evidence |
+| --- | --- |
+| Startup, authentication and profile | Flutter analysis was clean and all 90 tests passed, including mocked signup, session expiry, route guards, PKCE exchange, recovery and My Profile back navigation. Fresh Android launch reached the existing signed-in Home screen. Live email delivery, callback handling and account deletion were not exercised. |
+| Workspace and invitations | Disposable foundation, settings and departure SQL suites passed. An additional disposable check verified atomic workspace/photo saving and rollback, partner replacement, owner visibility and outsider denial. The production photo migration is still missing. Live two-account join and synchronization were not rerun. |
+| Finance | Production migration history includes foundation, debts and membership Realtime. Anonymous expenses read returned 401. Finance SQL and widget tests passed, including allocation confirmation, single and cumulative spending warnings, tab-specific popup text and cancel/save behavior. The widget suite uses reduced motion so it does not measure the continuous icon pulse. |
+| Shopping, Tasks and Calendar | Disposable household and shopping suites passed. Supplemental SQL confirmed that completing and reopening a recurring task and completing it again creates only one successor and keeps its category and shared assignment. Shopping lists and task categories are deployed. Emulator went offline before current module-by-module navigation could be completed. |
+| Articles | Editorial, language-selection and cover-storage migrations are recorded in production. Anonymous article query returned 401, and disposable editorial authorization tests passed. The Storage policy migration was applied in the harness with a stub Storage schema. No live upload or reader session was run for this audit. |
+| RLS and remote schema | Checked all 19 production public tables. All have row-level security enabled and no table-level anonymous SELECT grants. All 18 repository migrations applied in a disposable PostgreSQL-compatible PGlite environment, with Auth, Realtime and Storage stubs. Seven checked-in SQL suites passed. This does not exercise deployed Auth, WebSocket or Storage services. |
+| Android and Chrome | Current Android debug APK and compiled web bundle built successfully. An isolated Chrome instance rendered the Flutter scene with zero uncaught runtime exceptions before sign-in. Android reached signed-in Home with Impeller disabled before the later device disconnection. Device signing and release-channel smoke are outstanding. |
+
+The prior Finance load failure is superseded by the production migration history and current schema checks. The earlier article deployment gap is also superseded. The demo expense-form widget still emits the known off-screen hit-test warning at `test/widget_test.dart:298` even though the suite passes.
+
+### Order of follow-up work
+
+1. Resolve the workspace-photo deployment and verify uploads and replacement with both partner accounts.
+2. Complete account deletion, the external request page, privacy information, and Android upload signing before Play submission.
+3. Run fresh-inbox Auth and recovery, two-account cross-device CRUD and Realtime, then a physical Android release smoke test. Verify the browser callback separately if shipping web.
+
+No production migration, record, feature flag or application source was changed by this audit.

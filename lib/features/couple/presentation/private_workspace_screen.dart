@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -358,6 +357,8 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
       return;
     }
     final router = GoRouter.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final photoErrorMessage = context.strings.workspacePhotoSaveLater;
     final usesSupabase = widget.usesSupabase;
     FocusScope.of(context).unfocus();
     setState(() {
@@ -366,23 +367,34 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
     });
     try {
       final workspace = widget.workspace;
+      final photo = _photo;
+      final uid = widget.uid;
       if (widget.photoOnly) {
-        final client = ref.read(workspacePhotoClientProvider);
-        if (client == null || client.auth.currentUser?.id != widget.uid) {
+        final session = ref.read(authSessionProvider).asData?.value;
+        if (session == null || session.uid != uid) {
           throw StateError('Workspace session changed');
         }
-        await client.rpc<void>(
-          'set_workspace_photo',
-          params: {
-            'workspace_id': workspace!.id,
-            'workspace_photo': base64Encode(_photo!),
-          },
-        );
+        await ref
+            .read(supabaseWorkspaceRepositoryProvider)
+            .savePhoto(session, workspace!.id, photo!);
         if (mounted) ref.invalidate(workspacePhotoProvider);
       } else if (usesSupabase) {
         await ref
             .read(supabaseWorkspaceProvider.notifier)
-            .save(widget.uid, workspace, _name.text, _currency, photo: _photo);
+            .save(
+              uid,
+              workspace,
+              _name.text,
+              _currency,
+              photo: photo,
+              onOptionalPhotoFailure: () {
+                if (messenger.mounted) {
+                  messenger.showSnackBar(
+                    SnackBar(content: Text(photoErrorMessage)),
+                  );
+                }
+              },
+            );
       } else {
         final controller = ref.read(workspaceControllerProvider);
         if (workspace == null) {

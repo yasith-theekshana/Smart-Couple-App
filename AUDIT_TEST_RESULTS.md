@@ -220,3 +220,17 @@ Not verified:
 - Production catalog, migration history and currency inventory: no authorized database session.
 - Two physical devices.
 - Production two-partner check: needs deployment.
+
+## 2026-12-02 SLST — System audit refresh, revision `b74bd4a`
+
+| Check | Result |
+| --- | --- |
+| `flutter analyze --no-pub` | Passed with no issues. |
+| `flutter test --no-pub` | 90 passed. Existing demo expense test still emits an off-screen tap warning at `test/widget_test.dart:298`. |
+| Disposable SQL | 18 migrations applied. Seven suites passed: database foundation, Finance, household modules, relationship articles, shopping lists, workspace departure, and workspace settings. Supplemental workspace-photo and task-recurrence checks passed. Harness used PGlite with Auth, Realtime and Storage stubs. |
+| Production read-only checks | 19 public tables with RLS enabled and no anonymous SELECT grants. Anonymous article, task and expense requests returned 401. Workspace photos and delete-account returned 404. Auth settings returned 200. Finance, Tasks and article migrations are recorded. Workspace departure and workspace photos are pending. |
+| Chrome | `flutter build web` succeeded. An isolated Chrome instance loaded the compiled Flutter scene with zero recorded uncaught exceptions before sign-in. |
+| Android | Debug APK built and installed. Fresh run with Impeller disabled reached signed-in Home. An earlier session stalled and the device connection went offline during the later module walk-through. |
+| Release and live workflows | Fresh-inbox email flows, paired production writes, WebSocket delivery, Play signing, a physical-device smoke test and production account deletion were outside verified coverage. |
+
+See [FULL_PROJECT_AUDIT.md](FULL_PROJECT_AUDIT.md#system-audit-refresh--2026-12-02-slst) for release findings and follow-up.

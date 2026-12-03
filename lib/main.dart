@@ -8,6 +8,7 @@ import 'app/app.dart';
 import 'app/theme/app_theme.dart';
 import 'core/errors/app_error_handling.dart';
 import 'features/authentication/application/auth_repository.dart';
+import 'features/authentication/application/registration_legal.dart';
 import 'features/authentication/application/supabase_auth_repository.dart';
 import 'features/authentication/presentation/auth_screens.dart';
 import 'features/household/household_data.dart';
@@ -80,6 +81,9 @@ class _SupabaseStartupState extends State<_SupabaseStartup> {
           snapshot.hasData) {
         return ProviderScope(
           overrides: [
+            registrationLegalClientProvider.overrideWithValue(
+              snapshot.requireData.client,
+            ),
             householdClientProvider.overrideWithValue(
               snapshot.requireData.client,
             ),

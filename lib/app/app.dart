@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/constants/app_constants.dart';
 import '../core/services/demo_state.dart';
 import '../core/widgets/brand.dart';
+import '../features/administration/mobile_content.dart';
 import '../features/authentication/application/supabase_auth_repository.dart';
 import '../features/authentication/application/auth_repository.dart';
 import '../features/profile/application/profile_providers.dart';
@@ -49,7 +50,7 @@ class SmartCoupleApp extends ConsumerWidget {
           enabled: showLaunchSplash,
           child: Stack(
             children: [
-              child ?? const SizedBox.shrink(),
+              ApkUpdateHost(child: child ?? const SizedBox.shrink()),
               // The reference paints the status bar band in cream on every
               // screen.
               Positioned(
