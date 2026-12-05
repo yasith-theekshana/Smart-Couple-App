@@ -29,6 +29,18 @@ final workspacePhotoProvider = FutureProvider.autoDispose<Uint8List?>((
       client.auth.currentUser?.id != uid) {
     return null;
   }
+  try {
+    final response = await client.functions.invoke(
+      'workspace-photo',
+      method: HttpMethod.get,
+      queryParameters: {'workspace': workspace.id},
+    );
+    return client.auth.currentUser?.id == uid
+        ? response.data as Uint8List
+        : null;
+  } on FunctionException catch (error) {
+    if (error.status != 404) rethrow;
+  }
   final photo = await client
       .from('workspace_photos')
       .select('photo_base64')

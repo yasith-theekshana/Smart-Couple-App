@@ -146,6 +146,7 @@ final householdRealtimeProvider = Provider.autoDispose<void>((ref) {
   channel.subscribe((status, _) {
     if (ref.mounted && status == RealtimeSubscribeStatus.subscribed) {
       refreshRecords();
+      ref.invalidate(workspacePhotoProvider);
     }
   });
   ref.onDispose(() => unawaited(client.removeChannel(channel)));

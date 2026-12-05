@@ -420,6 +420,29 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
     }
   }
 
+  Future<void> _removePhoto() async {
+    final session = ref.read(authSessionProvider).asData?.value;
+    final workspace = widget.workspace;
+    if (session?.uid != widget.uid || workspace == null) return;
+    final message = context.strings.workspacePhotoError;
+    setState(() {
+      _photoBusy = true;
+      _photoError = null;
+    });
+    try {
+      await ref
+          .read(supabaseWorkspaceRepositoryProvider)
+          .removePhoto(session!, workspace.id);
+      if (!mounted) return;
+      ref.invalidate(workspacePhotoProvider);
+      setState(() => _photo = null);
+    } catch (_) {
+      if (mounted) setState(() => _photoError = message);
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
@@ -473,6 +496,11 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
                                 : s.workspacePhotoAdd,
                           ),
                         ),
+                        if (savedPhoto?.asData?.value != null)
+                          TextButton(
+                            onPressed: busy || _photoBusy ? null : _removePhoto,
+                            child: Text(s.removePhoto),
+                          ),
                       ],
                     ),
                   ),

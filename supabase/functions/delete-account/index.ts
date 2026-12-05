@@ -46,8 +46,14 @@ Deno.serve(async (request) => {
       return reply(403, 'identity_check_failed');
     }
 
-    const admin = createClient(url, serviceKey, authConfig).auth.admin;
-    const { error: deletionError } = await admin.deleteUser(owner.id, false);
+    const service = createClient(url, serviceKey, authConfig);
+    const photo = await service.storage
+      .from('smartcouple-profile-photos').remove([`${owner.id}/photo`]);
+    if (photo.error && !['404', 'BucketNotFound'].includes(String(photo.error.statusCode))) {
+      await auth.signOut({ scope: 'local' });
+      return reply(503, 'account_deletion_failed');
+    }
+    const { error: deletionError } = await service.auth.admin.deleteUser(owner.id, false);
     if (deletionError) {
       await auth.signOut({ scope: 'local' });
       return reply(503, 'account_deletion_failed');

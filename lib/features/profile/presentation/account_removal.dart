@@ -5,7 +5,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/widgets/design_system.dart';
 import '../../household/household_data.dart';
 
-const accountDeletionEnabled = bool.fromEnvironment('ENABLE_ACCOUNT_DELETION');
+const accountDeletionEnabled = bool.fromEnvironment(
+  'ENABLE_ACCOUNT_DELETION',
+  defaultValue: true,
+);
 
 class AccountRemoval extends ConsumerWidget {
   const AccountRemoval({super.key});

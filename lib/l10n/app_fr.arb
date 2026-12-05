@@ -326,6 +326,8 @@
   "deleteConfirm": "Supprimer cet élément ?",
   "noUpcoming": "Aucun événement à venir",
   "choosePhoto": "Changer la photo",
+  "removePhoto": "Supprimer la photo",
+  "profilePhoto": "Photo de profil",
   "photoDemo": "Aperçu de la photo de profil",
   "weeklyRange": "Semaine du",
   "restore": "Restaurer",

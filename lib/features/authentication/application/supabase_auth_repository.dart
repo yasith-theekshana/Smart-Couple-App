@@ -137,12 +137,6 @@ class SupabaseAuthRepository implements AuthRepository {
     String language, {
     LegalConsent? agreement,
   }) async {
-    if (agreement == null) {
-      throw const AuthException(
-        'Registration agreement required',
-        code: 'legal_agreement_required',
-      );
-    }
     final address = _normalizeEmail(email);
     try {
       final response = await _auth.signUp(
@@ -151,18 +145,19 @@ class SupabaseAuthRepository implements AuthRepository {
         data: {
           'display_name': name.trim(),
           'preferred_language': language,
-          'registration_agreement': {
-            'accepted': true,
-            'language': agreement.language,
-            'privacy': {
-              'id': agreement.privacyId,
-              'version': agreement.privacyVersion,
+          if (agreement != null)
+            'registration_agreement': {
+              'accepted': true,
+              'language': agreement.language,
+              'privacy': {
+                'id': agreement.privacyId,
+                'version': agreement.privacyVersion,
+              },
+              'terms': {
+                'id': agreement.termsId,
+                'version': agreement.termsVersion,
+              },
             },
-            'terms': {
-              'id': agreement.termsId,
-              'version': agreement.termsVersion,
-            },
-          },
         },
         emailRedirectTo: '$authCallbackOrigin/confirm',
       );

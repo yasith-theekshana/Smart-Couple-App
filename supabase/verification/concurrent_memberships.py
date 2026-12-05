@@ -1,4 +1,4 @@
-"""Run two membership races on a disposable, migrated localhost database."""
+"""Run membership races on a disposable, migrated localhost database."""
 
 import os
 import subprocess
@@ -52,7 +52,7 @@ def transaction_holding(statement):
                 process.terminate()
 
 
-def race(first, second, constraint, tag):
+def race(first, second, tag, expected_error=None):
     with transaction_holding(first) as holder:
         with subprocess.Popen(
             [*PSQL, "-c", f"begin; {second} commit;"],
@@ -78,8 +78,13 @@ def race(first, second, constraint, tag):
                 if holder.returncode != 0:
                     raise RuntimeError("First transaction failed to commit")
                 _, error = contender.communicate(timeout=10)
-                if contender.returncode == 0 or "23505" not in error or constraint not in error:
-                    raise RuntimeError(f"Expected a unique violation on {constraint}")
+                if expected_error is None:
+                    if contender.returncode != 0:
+                        raise RuntimeError(f"Second transaction failed: {error}")
+                elif contender.returncode == 0 or not all(
+                    fragment in error for fragment in expected_error
+                ):
+                    raise RuntimeError(f"Expected {expected_error}, got {error}")
             finally:
                 if contender.poll() is None:
                     contender.terminate()
@@ -96,6 +101,7 @@ def main():
     )
     sql("insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) "
         f"values {rows};")
+    workspaces = []
     try:
         for user in (owner, second, third):
             sql(f"begin; {authenticate(user)} select public.ensure_my_profile(); commit;")
@@ -103,11 +109,12 @@ def main():
         race(
             authenticate(owner) + "select public.create_couple('Race winner');",
             authenticate(owner) + "select public.create_couple('Race contender');",
-            "couple_members_one_workspace",
             f"create-{owner}",
+            ("23505", "couple_members_one_workspace"),
         )
         workspace = sql(f"select id from public.couples where created_by = '{owner}';")
         uuid.UUID(workspace)
+        workspaces.append(workspace)
         if sql(f"select count(*) from public.couple_members where user_id = '{owner}';") != "1":
             raise RuntimeError("Concurrent creation did not leave exactly one membership")
         print("Concurrent workspace creation passed. One owner membership and no orphan workspace.")
@@ -118,14 +125,45 @@ def main():
         race(
             insert + f"('{workspace}', '{second}', 'partner');",
             insert + f"('{workspace}', '{third}', 'partner');",
-            "couple_members_one_per_role",
             f"seat-{owner}",
+            ("23505", "couple_members_one_per_role"),
         )
         if sql(f"select count(*) from public.couple_members where couple_id = '{workspace}';") != "2":
             raise RuntimeError("Concurrent partner inserts did not leave exactly two members")
         print("Concurrent partner-seat test passed. The workspace has exactly two members.")
+        sql(f"delete from public.couples where id = '{workspace}';")
+
+        for acceptance_first in (False, True):
+            workspace = sql(f"begin; {authenticate(owner)} "
+                            "select public.create_couple('Departure race'); commit;")
+            workspaces.append(workspace)
+            invitation = sql(
+                f"begin; {authenticate(owner)} select public.create_partner_invitation("
+                f"'{workspace}', '{second}@example.invalid'); commit;"
+            )
+            leave = authenticate(owner) + f"select public.leave_workspace('{workspace}');"
+            accept = authenticate(second) + f"select public.accept_partner_invitation('{invitation}');"
+            if acceptance_first:
+                race(accept, leave, f"transfer-{workspace}")
+                expected = f"{second}|f|accepted|1|1"
+            else:
+                race(leave, accept, f"archive-{workspace}", ("P0703",))
+                expected = "|t|revoked|0|0"
+            result = sql(
+                "select c.created_by, c.archived_at is not null, i.status, "
+                "count(m.user_id), count(m.user_id) filter "
+                f"(where m.user_id = '{second}' and m.role = 'owner') "
+                "from public.couples c join public.invitations i on i.couple_id = c.id "
+                "left join public.couple_members m on m.couple_id = c.id "
+                f"where c.id = '{workspace}' group by c.id, i.status;"
+            )
+            if result != expected:
+                raise RuntimeError(f"Inconsistent invitation/departure result: {result}")
+        print("Invitation acceptance and departure serialized in both orders.")
     finally:
-        sql(f"begin; delete from public.couples where created_by = '{owner}'; "
+        workspace_ids = ", ".join(f"'{workspace}'" for workspace in workspaces)
+        workspace_filter = f" or id in ({workspace_ids})" if workspaces else ""
+        sql(f"begin; delete from public.couples where created_by = '{owner}'{workspace_filter}; "
             f"delete from auth.users where id in ({ids}); commit;")
 
 

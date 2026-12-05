@@ -2,6 +2,18 @@
 
 Target the existing production project `rcloiccaojcbohrfcjxx`. On 3 December 2026 its migration history included `20261203000000`. The anonymous `current_app_legal` RPC returned HTTP 200 with no effective version for either document type. The remote Edge Function list was empty.
 
+## Production inventory on 6 December 2026
+
+The linked migration ledger contains `20261129000000` through `20261129000800` inclusive, `20261201000000` through `20261201000200` inclusive, `20261202000000`, `20261202000100`, `20261202000300`, `20261202000400`, and `20261203000000`. The local-only files are:
+
+| File | Dependency and effect |
+| --- | --- |
+| `20261129000900_workspace_departure.sql` | Uses the existing workspace and invitation schema. Adds membership departure, ownership transfer, archival, and Auth deletion preparation. Verify departure before deploying the deletion function. |
+| `20261202000200_workspace_photos.sql` | Uses workspace membership and household broadcasts. Adds the legacy workspace Base64 table and RPCs. Evaluate it with the forward Storage migration as a single photo rollout. |
+| `20261203000100_registration_agreements.sql` | Uses the administration legal revisions. Adds signup-time validation and acceptance records. Both legal documents must be published and effective before this migration is applied. |
+
+The read-only catalog query returned no `public.profile_photos` table, `public.workspace_photos` table, or `public.leave_workspace(uuid)` function. The remote Edge Function inventory was empty. The legal details and publication are awaiting owner confirmation. The exact Storage migration and recovery procedure still require disposable verification before the consolidated rollout can be submitted for approval.
+
 ## Approval and rollout
 
 1. Confirm the outstanding facts in [the bilingual drafts](LEGAL_PUBLICATION_DRAFTS.md), review both languages, and obtain owner approval for publication. Use the operations-admin account and Privacy & Legal in the Admin Panel. If the deployed panel cannot sign in, verify the existing local Admin Panel against the same Supabase project and use its normal operations-admin session. Save two drafts, review Markdown, confirm distinct versions and the effective date, publish, then verify both anonymous RPC responses contain the expected versions and translations.
@@ -19,3 +31,13 @@ npx.cmd --no-install supabase migration list --remote=rcloiccaojcbohrfcjxx
 Repeat the history check before each stage. If the dry run shows an extra version, stop and correct the staged migration set. Verify the migration ledger and catalog after each approved change. Later functionality can remain disabled until its approved dependencies are verified. Existing accounts are not backfilled or required to reaccept legal documents.
 
 Treat photo ownership as an account deletion dependency. A user-owned Storage object can prevent hard deletion of its Auth owner. Choose and test a workspace photo ownership model that preserves the remaining partner’s image when a user leaves or deletes their account. Remove personal image objects through the Storage API and verify the remaining workspace owner can still read, replace and remove the shared photo. [Supabase Auth user deletion](https://supabase.com/docs/guides/auth/managing-user-data), [Supabase Storage ownership](https://supabase.com/docs/guides/storage/security/ownership), [Supabase Storage object deletion](https://supabase.com/docs/guides/storage/management/delete-objects).
+
+## Authorized rollout on 6 December 2026
+
+The owner authorized the listed implementation, migrations, functions, and dedicated test fixtures. Legal publication and agreement enforcement still require approved and effective bilingual documents.
+
+- `20261129000900_workspace_departure.sql` applied after a schema and data backup, an ownership preflight, and an isolated dry run. The hosted Auth and REST test verified partner departure, owner transfer, and archival when the last member left.
+- `delete-account` deployed after hosted departure verified. Dedicated confirmed Auth fixtures verified the hosted JWT gateway, password and target validation, successful deletion, loss of access, and rejection of subsequent login.
+- The isolated photo dry run lists `20261202000200_workspace_photos.sql` followed by `20261206000100_private_photos.sql`. The latter adds private profile and workspace buckets with a 512 KiB limit, personal object access restricted to the verified account, and workspace access restricted to current verified members. The workspace photo function validates the caller and writes the shared object using server credentials so it survives the uploader's departure and deletion. Stable paths avoid accumulating replacement objects. Legacy Base64 remains readable until a successful replacement or explicit removal. The photo-aware deletion revision removes personal Storage through its API before hard Auth deletion.
+- Recovery uses the pre-rollout dumps and additive corrective migrations. Once clients use the photo buckets, leave their objects and legacy compatibility data in place during recovery. Storage objects are removed through the Storage API.
+- A repeated authenticated Storage URL returned cached bytes after workspace departure. `20261206000200_workspace_photo_download_gate.sql` therefore closes direct app-role Storage access to both private photo buckets. The updated `workspace-photo` function rechecks the verified account or workspace membership on each download and sends `Cache-Control: private, no-store`. It addresses personal photos by the authenticated user's ID only. The Flutter client uses that function for both photo scopes.

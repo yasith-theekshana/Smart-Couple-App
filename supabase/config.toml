@@ -8,3 +8,6 @@ enabled = false
 
 [functions.delete-account]
 verify_jwt = true
+
+[functions.workspace-photo]
+verify_jwt = true

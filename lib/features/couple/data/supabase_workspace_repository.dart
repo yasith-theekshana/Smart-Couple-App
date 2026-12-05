@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -12,6 +11,7 @@ abstract interface class SupabaseWorkspaceRepository {
     String workspaceId,
     Uint8List photo,
   );
+  Future<void> removePhoto(AuthSession session, String workspaceId);
   Future<CoupleWorkspace?> load(AuthSession session);
   Future<CoupleWorkspace> create(
     AuthSession session,
@@ -140,12 +140,21 @@ class PostgrestWorkspaceRepository implements SupabaseWorkspaceRepository {
     Uint8List photo,
   ) async {
     _requireCaller(session);
-    await _client.rpc<void>(
-      'set_workspace_photo',
-      params: {
-        'workspace_id': workspaceId,
-        'workspace_photo': base64Encode(photo),
-      },
+    await _client.functions.invoke(
+      'workspace-photo',
+      method: HttpMethod.put,
+      queryParameters: {'workspace': workspaceId},
+      body: photo,
+    );
+  }
+
+  @override
+  Future<void> removePhoto(AuthSession session, String workspaceId) async {
+    _requireCaller(session);
+    await _client.functions.invoke(
+      'workspace-photo',
+      method: HttpMethod.delete,
+      queryParameters: {'workspace': workspaceId},
     );
   }
 
@@ -177,15 +186,10 @@ class PostgrestWorkspaceRepository implements SupabaseWorkspaceRepository {
       throw const AuthException('Workspace owner required');
     }
     await _client.rpc(
-      photo == null
-          ? 'update_couple_settings'
-          : 'update_couple_settings_with_photo',
-      params: {
-        'workspace_id': workspace.id,
-        ..._settings(name, currency),
-        if (photo != null) 'workspace_photo': base64Encode(photo),
-      },
+      'update_couple_settings',
+      params: {'workspace_id': workspace.id, ..._settings(name, currency)},
     );
+    if (photo != null) await savePhoto(session, workspace.id, photo);
     return _reload(session, workspace.id);
   }
 }

@@ -319,6 +319,8 @@
   "deleteConfirm": "Delete this item?",
   "noUpcoming": "No upcoming events",
   "choosePhoto": "Change photo",
+  "removePhoto": "Remove photo",
+  "profilePhoto": "Profile photo",
   "photoDemo": "Profile photo preview",
   "weeklyRange": "Week of",
   "restore": "Restore",

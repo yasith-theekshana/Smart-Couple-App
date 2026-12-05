@@ -1,4 +1,5 @@
 import '../../administration/mobile_content.dart';
+
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -23,6 +24,7 @@ import '../data/supabase_profile_repository.dart';
 import '../data/user_profile.dart';
 import 'account_removal.dart';
 import 'account_screens.dart' show CoupleAvatar;
+import 'profile_photo.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({this.backDestination, super.key});
@@ -324,13 +326,25 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
         ? ref.watch(supabaseWorkspaceProvider).asData?.value
         : null;
     final owner = workspace != null && workspace.isCreator(profile.uid);
+    final photo = widget.usesSupabase
+        ? ref.watch(profilePhotoProvider).asData?.value
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ProfileHero(
           name: profile.username,
           email: profile.email,
-          avatar: widget.usesSupabase
+          avatar: photo != null
+              ? ClipOval(
+                  child: Image.memory(
+                    photo,
+                    width: 88,
+                    height: 88,
+                    fit: BoxFit.cover,
+                  ),
+                )
+              : widget.usesSupabase
               ? const CoupleAvatar(size: 88, borderWidth: 3)
               : CircleAvatar(
                   radius: 44,
@@ -342,6 +356,7 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
           // While editing, the header shrinks so the form stays in view.
           compact: _editing,
         ),
+        if (widget.usesSupabase) const ProfilePhotoEditor(),
         const SizedBox(height: 16),
         AppCard(
           child: Form(

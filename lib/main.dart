@@ -37,6 +37,7 @@ class _SupabaseStartup extends StatefulWidget {
 }
 
 class _SupabaseStartupState extends State<_SupabaseStartup> {
+  static const _startupTimeout = Duration(seconds: 15);
   static const _url = String.fromEnvironment('SUPABASE_URL');
   static const _key = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
   static bool get _hasConfiguration {
@@ -58,20 +59,41 @@ class _SupabaseStartupState extends State<_SupabaseStartup> {
     'sb-${Uri.parse(_url).host.split('.').first}-auth-token',
   );
 
-  Future<Supabase> _initialize() => Supabase.initialize(
-    url: _url,
-    publishableKey: _key,
-    debug: false,
-    authOptions: FlutterAuthClientOptions(
-      authFlowType: AuthFlowType.pkce,
-      detectSessionInUri: false,
-      localStorage: _sessionStorage,
-    ),
-  );
+  Future<Supabase> _initialize() async {
+    try {
+      return await Supabase.initialize(
+        url: _url,
+        publishableKey: _key,
+        debug: false,
+        authOptions: FlutterAuthClientOptions(
+          authFlowType: AuthFlowType.pkce,
+          detectSessionInUri: false,
+          localStorage: _sessionStorage,
+        ),
+      );
+    } catch (_) {
+      if (Supabase.instance.isInitialized) await Supabase.instance.dispose();
+      rethrow;
+    }
+  }
 
-  late final Future<Supabase>? _initialization = _hasConfiguration
-      ? _initialize()
+  Future<Supabase>? _pendingInitialization;
+  late Future<Supabase>? _initialization = _hasConfiguration
+      ? _waitForInitialization()
       : null;
+
+  Future<Supabase> _waitForInitialization() {
+    // Timing out the splash does not cancel SDK initialization. Retry waits
+    // for the same attempt while it is still running.
+    final pending = _pendingInitialization ??= _initialize().then(
+      (supabase) => supabase,
+      onError: (Object error, StackTrace stackTrace) {
+        _pendingInitialization = null;
+        Error.throwWithStackTrace(error, stackTrace);
+      },
+    );
+    return pending.timeout(_startupTimeout);
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Supabase>(
@@ -125,11 +147,19 @@ class _SupabaseStartupState extends State<_SupabaseStartup> {
         home: Builder(
           builder: (context) {
             final strings = AppLocalizations.of(context);
+            final failed =
+                snapshot.connectionState == ConnectionState.done &&
+                snapshot.hasError;
             return SplashScreen(
               errorMessage: !_hasConfiguration
                   ? strings.supabaseConfigurationError
-                  : snapshot.hasError
+                  : failed
                   ? strings.supabaseStartupError
+                  : null,
+              onRetry: _hasConfiguration && failed
+                  ? () => setState(() {
+                      _initialization = _waitForInitialization();
+                    })
                   : null,
             );
           },

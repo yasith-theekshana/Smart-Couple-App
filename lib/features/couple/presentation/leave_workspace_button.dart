@@ -9,6 +9,7 @@ import '../application/supabase_workspace_providers.dart';
 
 const workspaceDepartureEnabled = bool.fromEnvironment(
   'ENABLE_WORKSPACE_DEPARTURE',
+  defaultValue: true,
 );
 
 class LeaveWorkspaceButton extends ConsumerStatefulWidget {

@@ -45,9 +45,10 @@ typedef LegalConsent = ({
 });
 
 class RegistrationLegal {
-  const RegistrationLegal(this.privacy, this.terms);
+  const RegistrationLegal(this.privacy, this.terms, {this.required = true});
   final LegalDocument? privacy;
   final LegalDocument? terms;
+  final bool required;
 
   LegalDocument? document(LegalKind kind) =>
       kind == LegalKind.privacy ? privacy : terms;
@@ -71,9 +72,16 @@ final registrationLegalClientProvider = Provider<SupabaseClient?>(
 );
 
 Future<RegistrationLegal> loadRegistrationLegal(SupabaseClient client) async {
-  final data = await client.rpc<Map<String, dynamic>>(
-    'current_registration_legal',
-  );
+  final Map<String, dynamic> data;
+  try {
+    data = await client.rpc<Map<String, dynamic>>('current_registration_legal');
+  } on PostgrestException catch (error) {
+    // The agreement migration is activated only after legal publication.
+    if (error.code == 'PGRST202') {
+      return const RegistrationLegal(null, null, required: false);
+    }
+    rethrow;
+  }
   LegalDocument? parse(String key) {
     final row = data[key];
     return row == null

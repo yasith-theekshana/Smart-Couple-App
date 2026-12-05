@@ -1,4 +1,5 @@
 import '../../administration/published_legal.dart';
+
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -223,7 +224,7 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
   LegalConsent? _agreement;
   String? _legalNotice;
 
-  bool get _requiresAgreement =>
+  bool get _hasSupabaseRegistration =>
       widget.mode == AuthMode.register &&
       ref.read(activeSupabaseAuthProvider) != null;
 
@@ -246,7 +247,9 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
     FocusScope.of(context).unfocus();
     final email = _email.text.trim();
     final language = Localizations.localeOf(context).languageCode;
-    final requiresAgreement = _requiresAgreement;
+    final requiresAgreement =
+        _hasSupabaseRegistration &&
+        ref.read(registrationLegalProvider).asData?.value.required != false;
     final agreed = _agreement;
     if (requiresAgreement &&
         (agreed == null ||
@@ -345,10 +348,11 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
     final recovering = widget.mode == AuthMode.newPassword;
     final needsConfirmation = widget.mode == AuthMode.register || recovering;
     final authFlow = ref.watch(supabaseAuthFlowProvider);
-    final requiresAgreement = _requiresAgreement;
-    final legal = requiresAgreement
+    final legal = _hasSupabaseRegistration
         ? ref.watch(registrationLegalProvider)
         : null;
+    final requiresAgreement =
+        legal != null && legal.asData?.value.required != false;
     final consent = legal?.asData?.value.consent(context.languageCode);
     final checked = consent != null && _agreement == consent;
     final title = switch (widget.mode) {
@@ -446,10 +450,20 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                     ],
                     const SizedBox(height: 16),
                     if (widget.mode == AuthMode.register && !requiresAgreement)
-                      Wrap(children: [
-                        TextButton(onPressed: () => showPublishedLegal(context, 'privacy'), child: Text(s.accountPrivacy)),
-                        TextButton(onPressed: () => showPublishedLegal(context, 'terms'), child: Text(s.accountTerms)),
-                      ]),
+                      Wrap(
+                        children: [
+                          TextButton(
+                            onPressed: () =>
+                                showPublishedLegal(context, 'privacy'),
+                            child: Text(s.accountPrivacy),
+                          ),
+                          TextButton(
+                            onPressed: () =>
+                                showPublishedLegal(context, 'terms'),
+                            child: Text(s.accountTerms),
+                          ),
+                        ],
+                      ),
                     if (requiresAgreement) ...[
                       LegalAgreementRow(
                         checked: checked,
@@ -462,7 +476,7 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                                 });
                               },
                       ),
-                      if (legal!.isLoading)
+                      if (legal.isLoading)
                         const AppLoadingIndicator()
                       else if (consent == null) ...[
                         _AuthMessage(

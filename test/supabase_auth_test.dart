@@ -146,6 +146,9 @@ class _TestWorkspace implements SupabaseWorkspaceRepository {
   String? photoAttempt;
 
   @override
+  Future<void> removePhoto(AuthSession session, String workspaceId) async {}
+
+  @override
   Future<void> savePhoto(
     AuthSession session,
     String workspaceId,
@@ -261,6 +264,54 @@ const _testAgreement = (
 );
 
 void main() {
+  testWidgets('Signup is available before the agreement migration', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(420, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Map? signup;
+    final setup = fixture((request) async {
+      signup = jsonDecode(request.body) as Map;
+      return _json(_user);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(setup.repository),
+          activeSupabaseAuthProvider.overrideWithValue(setup.repository),
+          registrationLegalProvider.overrideWith(
+            (ref) async => const RegistrationLegal(null, null, required: false),
+          ),
+        ],
+        child: const MaterialApp(
+          locale: Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AuthFormScreen(AuthMode.register),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(Checkbox), findsNothing);
+    final fields = find.byType(TextFormField);
+    for (final (index, value) in [
+      'Camille',
+      'camille@example.test',
+      'fixture-password',
+      'fixture-password',
+    ].indexed) {
+      await tester.enterText(fields.at(index), value);
+    }
+    final button = find.widgetWithText(AppButton, 'CREATE ACCOUNT');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(signup?['data'], {
+      'display_name': 'Camille',
+      'preferred_language': 'en',
+    });
+  });
+
   testWidgets(
     'Signup preserves the draft and requires current legal versions',
     (tester) async {

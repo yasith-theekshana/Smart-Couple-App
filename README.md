@@ -36,7 +36,7 @@ Finance, Shopping, Tasks, and Calendar use the configured Supabase project. The 
 
 Account settings send password changes through the verified email recovery flow. Add `PRIVACY_POLICY_URL`, `TERMS_URL`, and `SUPPORT_URL` to the same Dart configuration only when the project owner has supplied the official HTTPS destinations.
 
-The relationship article library is on in the normal build and reads published rows from `relationship_articles`; pass `ENABLE_RELATIONSHIP_ARTICLES=false` to hide it. Workspace departure and account deletion are available for local preview through `ENABLE_WORKSPACE_DEPARTURE` and `ENABLE_ACCOUNT_DELETION`. Use these with a disposable project whose corresponding migrations and function are installed. See the [database guide](supabase/README.md).
+The relationship article library reads published rows from `relationship_articles`. Set `ENABLE_RELATIONSHIP_ARTICLES=false` to hide it. Workspace departure and account deletion are enabled by default and use the corresponding migration and `delete-account` function. For a development backend without those dependencies, set `ENABLE_WORKSPACE_DEPARTURE=false` and `ENABLE_ACCOUNT_DELETION=false`. Profile and workspace photos use private Storage and require the two photo migrations and the `workspace-photo` function. See the [database guide](supabase/README.md).
 
 The administrator website that publishes relationship articles is an independent project, Smart-Couple-Admin-Panel, with its own repository. This repository contains only the mobile app and the shared Supabase backend. The website's backend contract is in [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md).
 
