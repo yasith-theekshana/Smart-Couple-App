@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/services/locale_provider.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/auth_controllers.dart';
 import '../application/auth_repository.dart';
@@ -166,11 +167,11 @@ class WelcomeScreen extends StatelessWidget {
   }
 }
 
-/// Small white pill over the photo that opens the language picker.
+/// Small white pill that opens the language picker.
 class _LanguagePill extends StatelessWidget {
   const _LanguagePill({required this.label, required this.onTap});
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Pressable(
@@ -224,6 +225,18 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
   String? _legalNotice;
 
   bool get _isRegistration => widget.mode == AuthMode.register;
+
+  Future<void> _openLanguagePicker() async {
+    final previousLanguage = context.languageCode;
+    await context.push('/language');
+    if (!mounted || !_isRegistration) return;
+    final language = ref.read(localeProvider)?.languageCode ?? previousLanguage;
+    if (language == previousLanguage) return;
+    setState(() {
+      _agreement = null;
+      _legalNotice = null;
+    });
+  }
 
   bool get _validRegistrationFields =>
       requiredText(context, _name.text) == null &&
@@ -341,6 +354,7 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
   Widget build(BuildContext context) {
     final s = context.strings;
     final recovering = widget.mode == AuthMode.newPassword;
+    final showLanguage = widget.mode == AuthMode.login || _isRegistration;
     final needsConfirmation = widget.mode == AuthMode.register || recovering;
     final minimum = SupabaseAuthRepository.recoveryPasswordMinLength;
     final legal = _isRegistration ? ref.watch(registrationLegalProvider) : null;
@@ -373,6 +387,12 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
             _AuthHero(
               title: title,
               subtitle: subtitle,
+              languageSelector: showLanguage
+                  ? _LanguagePill(
+                      label: s.language,
+                      onTap: _busy ? null : _openLanguagePicker,
+                    )
+                  : null,
               onBack: recovering
                   ? null
                   : () => context.go(
@@ -505,13 +525,6 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                           ? null
                           : _submit,
                     ),
-                    if (widget.mode == AuthMode.register)
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => context.push('/language'),
-                        child: Text(s.language),
-                      ),
                     if (_busy) const AppLoadingIndicator(),
                     if (_error != null)
                       _AuthMessage(_authError(s, _error!), isError: true),
@@ -883,10 +896,16 @@ class RecoverySuccessScreen extends ConsumerWidget {
 /// Header of the auth forms: a back button, the SmartCouple logo, the title
 /// with the gold bar and an optional subtitle. No photo.
 class _AuthHero extends StatelessWidget {
-  const _AuthHero({required this.title, this.subtitle, this.onBack});
+  const _AuthHero({
+    required this.title,
+    this.subtitle,
+    this.onBack,
+    this.languageSelector,
+  });
   final String title;
   final String? subtitle;
   final VoidCallback? onBack;
+  final Widget? languageSelector;
 
   @override
   Widget build(BuildContext context) {
@@ -896,35 +915,38 @@ class _AuthHero extends StatelessWidget {
       children: [
         Padding(
           padding: EdgeInsets.fromLTRB(16, top + 12, 16, 0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: SizedBox(
-              height: 40,
-              child: onBack == null
-                  ? null
-                  : Tooltip(
-                      message: back,
-                      child: Pressable(
-                        onTap: onBack,
-                        semanticLabel: back,
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: AppColors.paper,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: AppColors.goldA(0.4)),
-                            boxShadow: AppShadows.soft,
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            Icons.chevron_left,
-                            color: AppColors.navy,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              SizedBox(
+                height: 40,
+                child: onBack == null
+                    ? null
+                    : Tooltip(
+                        message: back,
+                        child: Pressable(
+                          onTap: onBack,
+                          semanticLabel: back,
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: AppColors.paper,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: AppColors.goldA(0.4)),
+                              boxShadow: AppShadows.soft,
+                            ),
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.chevron_left,
+                              color: AppColors.navy,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-            ),
+              ),
+              if (languageSelector != null) languageSelector!,
+            ],
           ),
         ),
         const SizedBox(height: 24),

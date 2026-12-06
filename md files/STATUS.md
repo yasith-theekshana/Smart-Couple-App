@@ -976,3 +976,8 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 
 - A delivered recovery email showed that hosted Supabase issues eight digits. The Android input, paste limit, validation messages and local email template now match.
 - Flutter analysis and all 90 tests passed, including eight-digit paste through mocked Supabase verification. The rebuilt APK installed and cold-launched on Pixel 7. Hosted email wording still needs the updated template if it currently says six digits.
+
+### 2026-12-06 SLST - Language selection on authentication forms
+
+- Create Account and Sign In now show French and English buttons above the form. The form switches language in place. Registration stores the selected language for the new profile, and existing accounts continue to use their saved profile language after sign-in.
+- Flutter analysis and all 90 tests passed. Widget tests confirmed selection on both forms and preserved typed sign-in text. The debug APK installed and launched on Pixel 7.

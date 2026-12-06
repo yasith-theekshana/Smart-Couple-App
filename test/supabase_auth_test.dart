@@ -632,15 +632,28 @@ void main() {
         'fr',
       );
 
+      final signInEmail = find.byType(TextFormField).first;
+      await tester.enterText(signInEmail, 'camille@example.test');
+      await tester.tap(find.text('ENGLISH (EN)'));
+      await tester.pumpAndSettle();
+      expect(
+        Localizations.localeOf(tester.element(find.byType(AuthFormScreen)))
+            .languageCode,
+        'en',
+      );
+      expect(
+        tester.widget<TextFormField>(signInEmail).controller!.text,
+        'camille@example.test',
+      );
+      await tester.tap(find.text('FRAN\u00c7AIS (FR)'));
+      await tester.pumpAndSettle();
+
       router.go('/register');
       await tester.pumpAndSettle();
       final registration = find.byType(AuthFormScreen);
-      await tester.tap(find.widgetWithText(TextButton, 'Langue'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('ENGLISH (EN)'));
       await tester.pumpAndSettle();
-      router.pop();
-      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/register');
       expect(
         Localizations.localeOf(tester.element(registration)).languageCode,
         'en',

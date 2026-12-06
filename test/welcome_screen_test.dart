@@ -81,7 +81,8 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('CREATE ACCOUNT'), findsOneWidget);
       expect(find.text('Already have an account?'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'Language'), findsOneWidget);
+      expect(find.text('ENGLISH (EN)'), findsOneWidget);
+      expect(find.text('FRAN\u00c7AIS (FR)'), findsOneWidget);
       expect(find.byType(TextFormField), findsNWidgets(4));
       expect(find.byType(Image), findsOneWidget); // Logo only, no photo.
     });
