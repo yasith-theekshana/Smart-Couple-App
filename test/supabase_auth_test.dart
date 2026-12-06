@@ -13,6 +13,8 @@ import 'package:http/testing.dart';
 import 'package:smart_couple/app/app.dart';
 import 'package:smart_couple/features/household/calendar_view.dart';
 import 'package:smart_couple/features/household/finance_view.dart';
+import 'package:smart_couple/features/household/finance_data.dart';
+import 'package:smart_couple/features/household/record_editor.dart';
 import 'package:smart_couple/features/household/shopping_view.dart';
 import 'package:smart_couple/features/household/tasks_view.dart';
 import 'package:smart_couple/app/router/app_router.dart';
@@ -32,7 +34,6 @@ import 'package:smart_couple/features/household/household_home.dart';
 import 'package:smart_couple/features/household/household_data.dart';
 import 'package:smart_couple/features/household/household_screen.dart';
 import 'package:smart_couple/core/widgets/design_system.dart';
-import 'package:smart_couple/features/home/presentation/home_screen.dart';
 import 'package:smart_couple/features/profile/application/supabase_profile_providers.dart';
 import 'package:smart_couple/features/profile/data/supabase_profile_repository.dart';
 import 'package:smart_couple/features/profile/data/user_profile.dart';
@@ -187,7 +188,13 @@ class _TestWorkspace implements SupabaseWorkspaceRepository {
     String currency, {
     Uint8List? photo,
   }) async {
-    return _workspace = workspace.copyWith(name: name, currency: currency);
+    return _workspace = CoupleWorkspace(
+      id: workspace.id,
+      name: name,
+      createdBy: workspace.createdBy,
+      memberIds: workspace.memberIds,
+      currency: currency,
+    );
   }
 }
 
@@ -264,6 +271,116 @@ const _testAgreement = (
 );
 
 void main() {
+  testWidgets('Calendar and shopping save records through Supabase', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(420, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final rows = <String, List<Map<String, dynamic>>>{};
+    final client = SupabaseClient(
+      'https://example.test',
+      'test-key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      httpClient: MockClient((request) async {
+        final table = request.url.pathSegments.last;
+        if (request.method == 'POST' &&
+            (table == 'calendar_events' || table == 'shopping_items')) {
+          final row = jsonDecode(request.body) as Map<String, dynamic>;
+          final saved = rows.putIfAbsent(table, () => []);
+          saved.add({'id': '${saved.length + 1}', ...row});
+          return http.Response('', 201, request: request);
+        }
+        return http.Response(
+          jsonEncode(rows[table] ?? []),
+          200,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.auth.dispose);
+    await client.auth.setInitialSession(jsonEncode(_session()));
+    final repository = SupabaseAuthRepository(
+      client.auth,
+      _SessionStorage(),
+      links: const Stream.empty(),
+    );
+    addTearDown(repository.dispose);
+    final profiles = _LoadingProfile()
+      ..result.complete(
+        const UserProfile(
+          uid: 'user-id',
+          username: 'Camille',
+          email: 'camille@example.test',
+          preferredLanguage: 'en',
+        ),
+      );
+    final workspaces = _TestWorkspace();
+    await workspaces.create(
+      (
+        uid: 'user-id',
+        email: 'camille@example.test',
+        name: 'Camille',
+        verified: true,
+        accountCreatedAt: null,
+      ),
+      'Our home',
+      'EUR',
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(repository),
+          supabaseProfileRepositoryProvider.overrideWithValue(profiles),
+          supabaseWorkspaceRepositoryProvider.overrideWithValue(workspaces),
+          householdClientProvider.overrideWithValue(client),
+          householdRealtimeProvider.overrideWith((ref) {}),
+          financeOverviewProvider.overrideWith((ref, month) async => null),
+          financeOccurrencesProvider.overrideWith((ref, range) async => []),
+          incomingInvitationsProvider.overrideWith((ref) => const []),
+        ],
+        child: const SmartCoupleApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(SmartCoupleApp)),
+    );
+    final router = container.read(appRouterProvider);
+    router.go('/calendar');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New Event'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Dinner out');
+    final save = find.text('SAVE CHANGES');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(rows['calendar_events']?.single['title'], 'Dinner out');
+    final event = find.text('Dinner out');
+    await tester.ensureVisible(event);
+    await tester.tap(event);
+    await tester.pumpAndSettle();
+    final editor = find.byType(HouseholdRecordEditor);
+    expect(
+      tester.widget<HouseholdRecordEditor>(editor).row?['title'],
+      'Dinner out',
+    );
+    Navigator.of(tester.element(editor)).pop();
+    await tester.pumpAndSettle();
+
+    router.go('/shopping');
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Tea');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(rows['shopping_items']?.single['title'], 'Tea');
+    expect(find.text('Tea'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Signup is available before the agreement migration', (
     tester,
   ) async {
@@ -474,231 +591,240 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Supabase routing guards demo routes and defaults to French', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final setup = fixture((_) async => _json({}));
-    final profiles = _LoadingProfile();
-    final workspaces = _TestWorkspace();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authRepositoryProvider.overrideWithValue(setup.repository),
-          activeSupabaseAuthProvider.overrideWithValue(setup.repository),
-          supabaseProfileRepositoryProvider.overrideWithValue(profiles),
-          supabaseWorkspaceRepositoryProvider.overrideWithValue(workspaces),
-          partnerInvitationRepositoryProvider.overrideWithValue(
-            _TestInvitations(workspaces),
-          ),
-          incomingInvitationsProvider.overrideWith((ref) => const []),
-        ],
-        child: const SmartCoupleApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(SmartCoupleApp)),
-    );
-    final router = container.read(appRouterProvider);
-    router.go('/finance');
-    await tester.pumpAndSettle();
-    expect(find.byType(AuthFormScreen), findsOneWidget);
-    expect(
-      Localizations.localeOf(tester.element(find.byType(AuthFormScreen)))
-          .languageCode,
-      'fr',
-    );
-
-    router.go('/register');
-    await tester.pumpAndSettle();
-    final registration = find.byType(AuthFormScreen);
-    await tester.tap(find.widgetWithText(TextButton, 'Langue'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('ENGLISH (EN)'));
-    await tester.pumpAndSettle();
-    router.pop();
-    await tester.pumpAndSettle();
-    expect(
-      Localizations.localeOf(tester.element(registration)).languageCode,
-      'en',
-    );
-
-    await setup.auth.setInitialSession(
-      jsonEncode({
-        ..._session(),
-        'user': {..._user, 'email_confirmed_at': null},
-      }),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(VerifyEmailScreen), findsOneWidget);
-    expect(profiles.reads, 0);
-
-    await setup.auth.setInitialSession(jsonEncode(_session()));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Camille'), findsNothing);
-    profiles.result.complete(
-      const UserProfile(
-        uid: 'user-id',
-        username: 'Camille',
-        email: 'camille@example.test',
-        preferredLanguage: 'en',
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
-    expect(find.text('Join your partner'), findsOneWidget);
-    expect(
-      tester
-          .widget<TextButton>(
-            find.widgetWithText(TextButton, 'Join your partner'),
-          )
-          .onPressed,
-      isNotNull,
-    );
-    expect(find.text('EUR'), findsOneWidget);
-    await tester.enterText(find.byType(TextFormField).first, 'Our workspace');
-    await tester.tap(find.text('CREATE WORKSPACE'));
-    await tester.pumpAndSettle();
-    expect(find.byType(HouseholdHome), findsOneWidget);
-    expect(find.text('Our workspace'), findsOneWidget);
-    expect(find.text('1 / 2'), findsOneWidget);
-    await tester.ensureVisible(find.text('INVITE YOUR PARTNER'));
-    await tester.tap(find.text('INVITE YOUR PARTNER'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextFormField).first,
-      'partner@example.test',
-    );
-    await tester.tap(find.text('SEND INVITATION'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pending'), findsOneWidget);
-    await tester.ensureVisible(find.text('Cancel invitation'));
-    await tester.tap(find.text('Cancel invitation'));
-    await tester.pumpAndSettle();
-    expect(find.text('Canceled'), findsOneWidget);
-    router.go('/finance');
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<HouseholdScreen>(find.byType(HouseholdScreen)).table,
-      HouseholdTable.expenses,
-    );
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.byType(HouseholdHome), findsOneWidget);
-    for (final (label, icon, table, index) in [
-      ('Finances', FontAwesomeIcons.wallet.data, HouseholdTable.expenses, 1),
-      (
-        'Shopping',
-        FontAwesomeIcons.cartShopping.data,
-        HouseholdTable.shopping,
-        2,
-      ),
-      (
-        'Agenda',
-        FontAwesomeIcons.solidCalendarDays.data,
-        HouseholdTable.calendar,
-        3,
-      ),
-      ('Tasks', FontAwesomeIcons.broom.data, HouseholdTable.tasks, 4),
-    ]) {
-      final shortcut = find.descendant(
-        of: find.byType(DashboardShortcutRow),
-        matching: find.byIcon(icon),
+  testWidgets(
+    'Supabase routing guards workspace routes and defaults to French',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final setup = fixture((_) async => _json({}));
+      final profiles = _LoadingProfile();
+      final workspaces = _TestWorkspace();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(setup.repository),
+            activeSupabaseAuthProvider.overrideWithValue(setup.repository),
+            supabaseProfileRepositoryProvider.overrideWithValue(profiles),
+            supabaseWorkspaceRepositoryProvider.overrideWithValue(workspaces),
+            partnerInvitationRepositoryProvider.overrideWithValue(
+              _TestInvitations(workspaces),
+            ),
+            incomingInvitationsProvider.overrideWith((ref) => const []),
+          ],
+          child: const SmartCoupleApp(),
+        ),
       );
-      await tester.ensureVisible(shortcut);
-      await tester.tap(shortcut);
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SmartCoupleApp)),
+      );
+      final router = container.read(appRouterProvider);
+      router.go('/finance');
+      await tester.pumpAndSettle();
+      expect(find.byType(AuthFormScreen), findsOneWidget);
+      expect(
+        Localizations.localeOf(tester.element(find.byType(AuthFormScreen)))
+            .languageCode,
+        'fr',
+      );
+
+      router.go('/register');
+      await tester.pumpAndSettle();
+      final registration = find.byType(AuthFormScreen);
+      await tester.tap(find.widgetWithText(TextButton, 'Langue'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ENGLISH (EN)'));
+      await tester.pumpAndSettle();
+      router.pop();
       await tester.pumpAndSettle();
       expect(
-        tester.widget<HouseholdScreen>(find.byType(HouseholdScreen)).table,
-        table,
+        Localizations.localeOf(tester.element(registration)).languageCode,
+        'en',
       );
-      // Each production module renders its original-design screen.
-      expect(
-        find.byType(switch (table) {
-          HouseholdTable.expenses || HouseholdTable.budgets => FinanceView,
-          HouseholdTable.shopping => ShoppingView,
-          HouseholdTable.tasks => TasksView,
-          HouseholdTable.calendar => CalendarView,
+
+      await setup.auth.setInitialSession(
+        jsonEncode({
+          ..._session(),
+          'user': {..._user, 'email_confirmed_at': null},
         }),
-        findsOneWidget,
       );
+      await tester.pumpAndSettle();
+      expect(find.byType(VerifyEmailScreen), findsOneWidget);
+      expect(profiles.reads, 0);
+
+      await setup.auth.setInitialSession(jsonEncode(_session()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Camille'), findsNothing);
+      profiles.result.complete(
+        const UserProfile(
+          uid: 'user-id',
+          username: 'Camille',
+          email: 'camille@example.test',
+          preferredLanguage: 'en',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
+      expect(find.text('Join your partner'), findsOneWidget);
       expect(
         tester
-            .widget<AppBottomNavigation>(find.byType(AppBottomNavigation))
-            .index,
-        index,
+            .widget<TextButton>(
+              find.widgetWithText(TextButton, 'Join your partner'),
+            )
+            .onPressed,
+        isNotNull,
       );
-      await tester.tap(find.byTooltip('Home'));
+      expect(find.text('EUR'), findsOneWidget);
+      final createWorkspace = find.text('CREATE WORKSPACE');
+      await tester.ensureVisible(createWorkspace);
+      await tester.tap(createWorkspace);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Enter a workspace name from 1 to 60 characters.'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextFormField).first, 'Our workspace');
+      await tester.tap(find.text('CREATE WORKSPACE'));
       await tester.pumpAndSettle();
       expect(find.byType(HouseholdHome), findsOneWidget);
-      await tester.tap(find.byTooltip(label));
+      expect(find.text('Our workspace'), findsOneWidget);
+      expect(find.text('1 / 2'), findsOneWidget);
+      await tester.ensureVisible(find.text('INVITE YOUR PARTNER'));
+      await tester.tap(find.text('INVITE YOUR PARTNER'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'partner@example.test',
+      );
+      await tester.tap(find.text('SEND INVITATION'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pending'), findsOneWidget);
+      await tester.ensureVisible(find.text('Cancel invitation'));
+      await tester.tap(find.text('Cancel invitation'));
+      await tester.pumpAndSettle();
+      expect(find.text('Canceled'), findsOneWidget);
+      router.go('/finance');
       await tester.pumpAndSettle();
       expect(
         tester.widget<HouseholdScreen>(find.byType(HouseholdScreen)).table,
-        table,
+        HouseholdTable.expenses,
       );
-      await tester.tap(find.byTooltip('Home'));
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-    }
-    router.go('/workspace');
-    await tester.pumpAndSettle();
-    expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
-    await tester.tap(find.text('WORKSPACE SETTINGS'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextFormField).first,
-      'Updated workspace',
-    );
-    await tester.tap(find.text('SAVE CHANGES'));
-    await tester.pumpAndSettle();
-    expect(find.text('Updated workspace'), findsOneWidget);
-    await tester.ensureVisible(find.text('Account settings'));
-    await tester.tap(find.text('Account settings'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ProfileScreen), findsOneWidget);
-    expect(find.text('Camille'), findsOneWidget);
-    expect(find.text('Account created'), findsNothing);
-    // The user created the workspace, so the profile shows the owner badge.
-    expect(find.text('AUTHOR OF OUR LOVE STORY'), findsOneWidget);
-    expect(
-      find.text('You wrote the first page of Updated workspace.'),
-      findsOneWidget,
-    );
-    expect(find.text('Refresh profile'), findsNothing);
-    await tester.ensureVisible(find.text('Change password'));
-    await tester.tap(find.text('Change password'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text(
-        'Send a secure password reset link to your verified email address?',
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Version '), findsOneWidget);
-    expect(
-      Localizations.localeOf(tester.element(find.byType(ProfileScreen)))
-          .languageCode,
-      'en',
-    );
-    final profileBack = find.byTooltip('Back');
-    await tester.drag(find.byType(ListView).first, const Offset(0, 700));
-    await tester.pumpAndSettle();
-    await tester.tap(profileBack);
-    await tester.pumpAndSettle();
-    expect(router.state.uri.path, '/');
-    expect(find.byType(HouseholdHome), findsOneWidget);
-    await setup.repository.signOut();
-    await tester.pumpAndSettle();
-    expect(find.byType(AuthFormScreen), findsOneWidget);
-    expect(find.text('Camille'), findsNothing);
-    expect(container.read(supabaseWorkspaceProvider).asData?.value, isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      expect(find.byType(HouseholdHome), findsOneWidget);
+      for (final (label, icon, table, index) in [
+        ('Finances', FontAwesomeIcons.wallet.data, HouseholdTable.expenses, 1),
+        (
+          'Shopping',
+          FontAwesomeIcons.cartShopping.data,
+          HouseholdTable.shopping,
+          2,
+        ),
+        (
+          'Agenda',
+          FontAwesomeIcons.solidCalendarDays.data,
+          HouseholdTable.calendar,
+          3,
+        ),
+        ('Tasks', FontAwesomeIcons.broom.data, HouseholdTable.tasks, 4),
+      ]) {
+        final shortcut = find.descendant(
+          of: find.byType(DashboardShortcutRow),
+          matching: find.byIcon(icon),
+        );
+        await tester.ensureVisible(shortcut);
+        await tester.tap(shortcut);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<HouseholdScreen>(find.byType(HouseholdScreen)).table,
+          table,
+        );
+        // Each production module renders its original-design screen.
+        expect(
+          find.byType(switch (table) {
+            HouseholdTable.expenses || HouseholdTable.budgets => FinanceView,
+            HouseholdTable.shopping => ShoppingView,
+            HouseholdTable.tasks => TasksView,
+            HouseholdTable.calendar => CalendarView,
+          }),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<AppBottomNavigation>(find.byType(AppBottomNavigation))
+              .index,
+          index,
+        );
+        await tester.tap(find.byTooltip('Home'));
+        await tester.pumpAndSettle();
+        expect(find.byType(HouseholdHome), findsOneWidget);
+        await tester.tap(find.byTooltip(label));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<HouseholdScreen>(find.byType(HouseholdScreen)).table,
+          table,
+        );
+        await tester.tap(find.byTooltip('Home'));
+        await tester.pumpAndSettle();
+      }
+      router.go('/workspace');
+      await tester.pumpAndSettle();
+      expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
+      await tester.tap(find.text('WORKSPACE SETTINGS'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Updated workspace',
+      );
+      await tester.tap(find.text('SAVE CHANGES'));
+      await tester.pumpAndSettle();
+      expect(find.text('Updated workspace'), findsOneWidget);
+      await tester.ensureVisible(find.text('Account settings'));
+      await tester.tap(find.text('Account settings'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfileScreen), findsOneWidget);
+      expect(find.text('Camille'), findsOneWidget);
+      expect(find.text('Account created'), findsNothing);
+      // The user created the workspace, so the profile shows the owner badge.
+      expect(find.text('AUTHOR OF OUR LOVE STORY'), findsOneWidget);
+      expect(
+        find.text('You wrote the first page of Updated workspace.'),
+        findsOneWidget,
+      );
+      expect(find.text('Refresh profile'), findsNothing);
+      await tester.ensureVisible(find.text('Change password'));
+      await tester.tap(find.text('Change password'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Send a secure password reset link to your verified email address?',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Version '), findsOneWidget);
+      expect(
+        Localizations.localeOf(tester.element(find.byType(ProfileScreen)))
+            .languageCode,
+        'en',
+      );
+      final profileBack = find.byTooltip('Back');
+      await tester.drag(find.byType(ListView).first, const Offset(0, 700));
+      await tester.pumpAndSettle();
+      await tester.tap(profileBack);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/');
+      expect(find.byType(HouseholdHome), findsOneWidget);
+      await setup.repository.signOut();
+      await tester.pumpAndSettle();
+      expect(find.byType(AuthFormScreen), findsOneWidget);
+      expect(find.text('Camille'), findsNothing);
+      expect(container.read(supabaseWorkspaceProvider).asData?.value, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'A failed optional photo upload preserves the created workspace',

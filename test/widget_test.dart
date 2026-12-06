@@ -1,47 +1,53 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:smart_couple/core/services/locale_provider.dart';
+import 'package:smart_couple/features/authentication/application/registration_legal.dart';
+import 'package:smart_couple/features/couple/application/partner_invitation_providers.dart';
+import 'package:smart_couple/features/couple/application/supabase_workspace_providers.dart';
+import 'package:smart_couple/features/couple/data/supabase_workspace_repository.dart';
+import 'package:smart_couple/features/profile/application/supabase_profile_providers.dart';
+import 'package:smart_couple/features/profile/data/supabase_profile_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_couple/app/app.dart';
 import 'package:smart_couple/app/router/app_router.dart';
-import 'package:smart_couple/core/services/demo_state.dart';
-import 'package:smart_couple/features/couple/application/workspace_providers.dart';
 import 'package:smart_couple/features/couple/data/couple_workspace.dart';
-import 'package:smart_couple/features/couple/data/couple_workspace_repository.dart';
+import 'package:smart_couple/features/household/household_home.dart';
+import 'package:smart_couple/features/profile/presentation/profile_screen.dart';
 import 'package:smart_couple/features/authentication/application/auth_repository.dart';
 
-import 'package:smart_couple/features/profile/application/profile_providers.dart';
 import 'package:smart_couple/features/profile/data/user_profile.dart';
 
 import 'test_auth.dart';
-import 'test_profiles.dart';
 
 Future<ProviderContainer> startApp(
   WidgetTester tester, {
   String path = '/',
   TestAuth? auth,
   TestProfiles? profiles,
-  bool enableDemoRoutes = true,
-  CoupleWorkspaceRepository? workspaces,
+  bool member = true,
 }) async {
+  await tester.binding.setSurfaceSize(const Size(390, 900));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
   final repository = auth ?? TestAuth(verifiedSession);
   final profileRepository = profiles ?? TestProfiles();
   addTearDown(repository.close);
-  addTearDown(profileRepository.close);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         authRepositoryProvider.overrideWithValue(repository),
-        userProfileRepositoryProvider.overrideWithValue(profileRepository),
-        profileEditorProvider.overrideWithValue(_TestEditor(profileRepository)),
-        if (workspaces != null)
-          workspaceRepositoryProvider.overrideWithValue(workspaces),
-        if (enableDemoRoutes)
-          appRouterProvider.overrideWith(
-            (ref) => createAppRouter(ref, enableDemoRoutes: true),
-          ),
+        localeProvider.overrideWith(_EnglishLocale.new),
+        registrationLegalProvider.overrideWith(
+          (ref) async => const RegistrationLegal(null, null, required: false),
+        ),
+        supabaseProfileRepositoryProvider.overrideWithValue(profileRepository),
+        supabaseWorkspaceRepositoryProvider.overrideWithValue(
+          _TestWorkspaces(member: member),
+        ),
+        incomingInvitationsProvider.overrideWith((ref) => const []),
+        outgoingInvitationsProvider.overrideWith((ref) => const []),
       ],
       child: const SmartCoupleApp(),
     ),
@@ -67,66 +73,18 @@ Future<void> go(
 
 void main() {
   testWidgets(
-    'Workspace creation validates, links, and loads localized overview',
-    (tester) async {
-      final profiles = TestProfiles();
-      final auth = TestAuth(verifiedSession);
-      final workspaces = _TestWorkspaces(profiles);
-      addTearDown(workspaces.close);
-      final container = await startApp(
-        tester,
-        auth: auth,
-        profiles: profiles,
-        workspaces: workspaces,
-        enableDemoRoutes: false,
-      );
-      expect(find.text('LKR'), findsWidgets);
-      await tester.tap(find.text('CREATE WORKSPACE'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Enter a workspace name from 1 to 60 characters.'),
-        findsOneWidget,
-      );
-      await tester.enterText(find.byType(TextFormField).first, 'Our Home');
-      await tester.tap(find.text('CREATE WORKSPACE'));
-      await tester.pumpAndSettle();
-      expect(find.text('Our Home'), findsOneWidget);
-      expect(find.text('1 / 2'), findsOneWidget);
-      expect(workspaces.watching, isTrue);
-      await go(tester, container, '/workspace/settings');
-      await tester.enterText(find.byType(TextFormField).first, 'Our Family');
-      await tester.tap(find.text('SAVE CHANGES'));
-      await tester.pumpAndSettle();
-      expect(find.text('Our Family'), findsOneWidget);
-      await profiles.updateProfile('test', language: 'fr');
-      await tester.pumpAndSettle();
-      expect(find.text('Cr\u00e9ateur'), findsOneWidget);
-      auth.setSession((
-        uid: 'other',
-        email: 'other@example.test',
-        name: 'Morgan',
-        verified: true,
-        accountCreatedAt: null,
-      ));
-      await tester.pumpAndSettle();
-      expect(find.text('Our Family'), findsNothing);
-      expect(workspaces.watching, isFalse);
-    },
-  );
-
-  testWidgets(
-    'Verified users edit their profile while demo routes stay closed',
+    'Verified users edit their profile while workspace access is guarded',
     (tester) async {
       final profiles = TestProfiles();
       final container = await startApp(
         tester,
         path: '/finance',
         profiles: profiles,
-        enableDemoRoutes: false,
+        member: false,
       );
       expect(find.text('CREATE WORKSPACE'), findsOneWidget);
       expect(find.text('Finances'), findsNothing);
-      await go(tester, container, '/profile');
+      await go(tester, container, '/account/profile');
       await tester.tap(find.text('EDIT PROFILE'));
       await tester.pumpAndSettle();
       final username = find.byType(TextFormField);
@@ -144,9 +102,22 @@ void main() {
       await tester.tap(save);
       await tester.pumpAndSettle();
       expect(find.text('Camille Roy'), findsOneWidget);
-      await container
-          .read(userProfileRepositoryProvider)
-          .updateProfile('test', language: 'fr');
+      await tester.ensureVisible(find.text('EDIT PROFILE'));
+      await tester.tap(find.text('EDIT PROFILE'));
+      await tester.pumpAndSettle();
+      final language = find.byType(DropdownButtonFormField<String>);
+      await tester.ensureVisible(language);
+      await tester.tap(
+        find.descendant(
+          of: language,
+          matching: find.byType(DropdownButton<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fran\u00e7ais').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(save);
+      await tester.tap(save);
       await tester.pumpAndSettle();
       expect(find.text('MODIFIER LE PROFIL'), findsOneWidget);
     },
@@ -156,22 +127,16 @@ void main() {
     tester,
   ) async {
     final profiles = TestProfiles()
-      ..loadError = FirebaseException(
-        plugin: 'cloud_firestore',
-        code: 'permission-denied',
-      );
+      ..loadError = const PostgrestException(message: 'Denied', code: '42501');
     await startApp(
       tester,
-      path: '/profile',
+      path: '/account/profile',
       profiles: profiles,
-      enableDemoRoutes: false,
+      member: false,
     );
     expect(find.text('Access to your profile was denied.'), findsOneWidget);
     expect(find.text('SIGN OUT'), findsOneWidget);
-    profiles.loadError = FirebaseException(
-      plugin: 'cloud_firestore',
-      code: 'unavailable',
-    );
+    profiles.loadError = TimeoutException('Profile lookup');
     await tester.tap(find.text('TRY AGAIN'));
     await tester.pumpAndSettle();
     expect(
@@ -182,40 +147,39 @@ void main() {
     profiles.loadError = null;
     await tester.tap(find.text('TRY AGAIN'));
     await tester.pumpAndSettle();
-    expect(find.text('CREATE WORKSPACE'), findsOneWidget);
+    expect(find.text('Camille'), findsOneWidget);
   });
 
-  testWidgets(
-    'Account switch and logout dispose the previous profile listener',
-    (tester) async {
-      final profiles = TestProfiles();
-      final auth = TestAuth(verifiedSession);
-      final container = await startApp(
-        tester,
-        path: '/profile',
-        auth: auth,
-        profiles: profiles,
-        enableDemoRoutes: false,
-      );
-      expect(profiles.activeListeners, {'test'});
-      auth.setSession((
-        uid: 'other',
-        email: 'other@example.test',
-        name: 'Morgan',
-        verified: true,
-        accountCreatedAt: null,
-      ));
-      await tester.pumpAndSettle();
-      expect(find.text('Camille'), findsNothing);
-      await go(tester, container, '/profile');
-      expect(find.text('Morgan'), findsOneWidget);
-      expect(profiles.activeListeners, {'other'});
-      await auth.signOut();
-      await tester.pumpAndSettle();
-      expect(profiles.activeListeners, isEmpty);
-      expect(find.byType(TextFormField), findsNWidgets(2));
-    },
-  );
+  testWidgets('Account switch and logout clear the previous profile', (
+    tester,
+  ) async {
+    final profiles = TestProfiles();
+    final auth = TestAuth(verifiedSession);
+    final container = await startApp(
+      tester,
+      path: '/account/profile',
+      auth: auth,
+      profiles: profiles,
+      member: false,
+    );
+    expect(find.text('Camille'), findsOneWidget);
+    auth.setSession((
+      uid: 'other',
+      email: 'other@example.test',
+      name: 'Morgan',
+      verified: true,
+      accountCreatedAt: null,
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Camille'), findsNothing);
+    await go(tester, container, '/account/profile');
+    expect(find.text('Morgan'), findsOneWidget);
+    expect(profiles.loaded.last, 'other');
+    await auth.signOut();
+    await tester.pumpAndSettle();
+    expect(find.text('Morgan'), findsNothing);
+    expect(find.byType(TextFormField), findsNWidgets(2));
+  });
 
   testWidgets('Signed-out users see welcome and protected links go to login', (
     tester,
@@ -265,91 +229,19 @@ void main() {
     expect(find.text('Verify email'), findsOneWidget);
     await tester.tap(find.byType(FilledButton).first);
     await tester.pumpAndSettle();
-    expect(find.text('Your email is verified'), findsOneWidget);
-    await tester.tap(find.widgetWithText(OutlinedButton, 'SIGN OUT'));
+    expect(find.byType(HouseholdHome), findsOneWidget);
+    await go(tester, container, '/account/profile');
+    final signOut = find.text('SIGN OUT');
+    await tester.ensureVisible(signOut);
+    await tester.tap(signOut);
     await tester.pumpAndSettle();
     expect(find.byType(TextFormField), findsNWidgets(2));
     await go(tester, container, '/authenticated');
     expect(find.byType(TextFormField), findsNWidgets(2));
   });
 
-  testWidgets('System back returns from a secondary tab to Home', (
-    tester,
-  ) async {
-    await startApp(tester, path: '/finance');
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Florian & Sophie'), findsOneWidget);
-  });
-
-  testWidgets('Expense form validates and saves a new transaction', (
-    tester,
-  ) async {
-    await startApp(tester, path: '/finance');
-    await tester.tap(find.text('EXPENSES'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Add'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('SAVE'));
-    await tester.pumpAndSettle();
-    expect(find.text('This field is required.'), findsWidgets);
-    await tester.enterText(find.byType(TextFormField).at(0), 'Train fare');
-    await tester.enterText(find.byType(TextFormField).at(1), '18.75');
-    await tester.tap(find.text('SAVE'));
-    await tester.pumpAndSettle();
-    expect(find.text('Train fare'), findsOneWidget);
-  });
-
-  testWidgets('Calendar event can be created and opened', (tester) async {
-    await startApp(tester, path: '/calendar');
-    await tester.tap(find.byTooltip('New event'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, 'Dinner out');
-    await tester.tap(find.text('SAVE'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Dinner out'));
-    await tester.pumpAndSettle();
-    expect(find.text('EVENT DETAILS'), findsOneWidget);
-  });
-
-  testWidgets('Bottom navigation opens the five primary screens', (
-    tester,
-  ) async {
-    await startApp(tester);
-    for (final (label, heading) in [
-      ('Finances', 'Finances'),
-      ('Shopping', 'Shopping'),
-      ('Agenda', 'Calendar'),
-      ('Tasks', 'Tasks'),
-      ('Home', 'Florian & Sophie'),
-    ]) {
-      await tester.tap(find.byTooltip(label));
-      await tester.pumpAndSettle();
-      expect(find.text(heading), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    }
-  });
-
   testWidgets(
-    'French locale switches at runtime and translates unknown routes',
-    (tester) async {
-      final container = await startApp(tester, path: '/language');
-      await tester.tap(find.text('FRANÇAIS (FR)'));
-      await container
-          .read(userProfileRepositoryProvider)
-          .updateProfile('test', language: 'fr');
-      await tester.pumpAndSettle();
-      expect(find.text('Langue'), findsOneWidget);
-      await go(tester, container, '/missing');
-      expect(find.text('Page introuvable'), findsOneWidget);
-      await tester.tap(find.text('Retour à l’accueil'));
-      await tester.pumpAndSettle();
-      expect(find.text('ACCUEIL'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'Registration validates confirmation and starts Firebase verification through the repository',
+    'Registration validates confirmation and starts email verification through the repository',
     (tester) async {
       final auth = TestAuth(null);
       await startApp(tester, path: '/register', auth: auth);
@@ -373,160 +265,102 @@ void main() {
     },
   );
 
-  testWidgets('Workspace can send and accept a demo email invitation', (
-    tester,
-  ) async {
-    final container = await startApp(tester, path: '/workspace');
-    await tester.enterText(find.byType(TextFormField).first, 'Our place');
-    await tester.tap(find.text('SAVE'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextFormField).first,
-      'partner@example.test',
-    );
-    await tester.tap(find.text('SEND INVITATION'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pending invitation'), findsOneWidget);
-    await tester.tap(find.text('PREVIEW INCOMING INVITATION'));
-    await tester.pumpAndSettle();
-    expect(find.text('Incoming invitation'), findsOneWidget);
-    await tester.tap(find.text('ACCEPT'));
-    await tester.pumpAndSettle();
-    expect(find.text('Couple connected'), findsOneWidget);
-    expect(
-      container.read(demoSessionProvider).invitation,
-      InvitationStatus.connected,
-    );
-  });
-
-  testWidgets('Shopping adds items and updates the pending count', (
-    tester,
-  ) async {
-    await startApp(tester, path: '/shopping');
-    await tester.enterText(find.byType(TextFormField).first, 'Tea');
-    await tester.tap(find.byTooltip('Add'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Tea'),
-      130,
-      scrollable: find
-          .byWidgetPredicate(
-            (widget) =>
-                widget is Scrollable &&
-                widget.axisDirection == AxisDirection.down,
-          )
-          .first,
-    );
-    expect(find.text('Tea'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('All destinations render in both languages at a narrow width', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(330, 720));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final container = await startApp(tester);
-    for (final language in ['en', 'fr']) {
-      await container
-          .read(userProfileRepositoryProvider)
-          .updateProfile('test', language: language);
-      for (final path in [
-        '/',
-        '/finance',
-        '/shopping',
-        '/calendar',
-        '/tasks',
-        '/authenticated',
-        '/workspace',
-        '/workspace/settings',
-        '/articles',
-        '/articles/0',
-        '/profile',
-        '/settings',
-        '/language',
-        '/notifications',
-      ]) {
-        await go(tester, container, path);
-        expect(tester.takeException(), isNull, reason: '$language $path');
+  testWidgets(
+    'Production destinations render in French and English at phone width',
+    (tester) async {
+      final container = await startApp(tester);
+      for (final language in ['en', 'fr']) {
+        final state = container.read(supabaseProfileProvider).requireValue!;
+        await container
+            .read(supabaseProfileProvider.notifier)
+            .save(state, state.username, language);
+        await tester.pumpAndSettle();
+        for (final path in [
+          '/',
+          '/finance',
+          '/shopping',
+          '/calendar',
+          '/tasks',
+          '/workspace',
+          '/workspace/settings',
+          '/account/profile',
+        ]) {
+          await go(tester, container, path);
+          expect(tester.takeException(), isNull, reason: '$language $path');
+        }
+        await go(tester, container, '/articles');
+        expect(tester.takeException(), isNull, reason: '$language /articles');
       }
-    }
-  });
+    },
+  );
   testWidgets('Account sheet opens settings over the tab shell', (
     tester,
   ) async {
     await startApp(tester);
     await tester.tap(find.byTooltip('My profile'));
     await tester.pumpAndSettle();
-    final settings = find.text('SETTINGS');
+    final settings = find.text('MY PROFILE');
     await tester.ensureVisible(settings);
     await tester.tap(settings);
     await tester.pumpAndSettle();
-    expect(find.text('Workspace settings'), findsOneWidget);
+    expect(find.byType(ProfileScreen), findsOneWidget);
   });
 }
 
-class _TestEditor extends ProfileEditor {
-  _TestEditor(TestProfiles profiles)
-    : super(profiles, () => throw StateError('Unexpected Firebase call'));
-
+class _EnglishLocale extends LocaleController {
   @override
-  Future<void> synchronizeName(UserProfile profile) async {}
+  Locale build() => const Locale('en');
 }
 
-class _TestWorkspaces implements CoupleWorkspaceRepository {
-  _TestWorkspaces(this.profiles);
-  final TestProfiles profiles;
-  final _events = StreamController<CoupleWorkspace>.broadcast();
-  CoupleWorkspace? current;
-  bool watching = false;
-
-  Future<void> close() => _events.close();
+class TestProfiles implements SupabaseProfileRepository {
+  final profiles = <String, UserProfile>{};
+  final loaded = <String>[];
+  Object? loadError;
 
   @override
-  Future<String> createWorkspace(
-    AuthSession user,
-    String name,
-    String currency,
-  ) async {
-    const id = 'testWorkspace';
-    current = CoupleWorkspace(
-      id: id,
-      name: name,
-      currency: currency,
-      memberIds: [user.uid],
-      createdBy: user.uid,
+  Future<UserProfile> load(AuthSession session) async {
+    loaded.add(session.uid);
+    if (loadError case final error?) throw error;
+    return profiles.putIfAbsent(
+      session.uid,
+      () => UserProfile(
+        uid: session.uid,
+        username: session.name ?? session.email,
+        email: session.email,
+        preferredLanguage: 'en',
+      ),
     );
-    profiles.linkWorkspace(user.uid, id);
-    return id;
   }
 
   @override
-  Future<CoupleWorkspace?> getWorkspace(String id, String uid) async => current;
-
-  @override
-  Stream<CoupleWorkspace?> watchWorkspace(String id, String uid) =>
-      Stream.multi((stream) {
-        watching = true;
-        stream.add(current);
-        final subscription = _events.stream.listen(
-          stream.add,
-          onDone: stream.close,
-        );
-        stream.onCancel = () {
-          watching = false;
-          return subscription.cancel();
-        };
-      });
-
-  @override
-  Future<void> updateSettings(
-    CoupleWorkspace workspace,
-    String uid,
-    String name,
-    String currency,
-  ) async {
-    current = workspace.copyWith(name: name, currency: currency);
-    _events.add(current!);
+  Future<UserProfile> update(
+    AuthSession session, {
+    String? username,
+    String? language,
+  }) async {
+    final current = await load(session);
+    return profiles[session.uid] = UserProfile(
+      uid: current.uid,
+      username: username ?? current.username,
+      email: current.email,
+      preferredLanguage: language ?? current.preferredLanguage,
+    );
   }
+}
+
+class _TestWorkspaces extends Fake implements SupabaseWorkspaceRepository {
+  _TestWorkspaces({required this.member});
+
+  final bool member;
+
+  @override
+  Future<CoupleWorkspace?> load(AuthSession session) async => member
+      ? CoupleWorkspace(
+          id: 'workspace',
+          name: 'Our Home',
+          createdBy: session.uid,
+          memberIds: [session.uid],
+          currency: 'EUR',
+        )
+      : null;
 }

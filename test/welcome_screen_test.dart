@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_couple/app/theme/app_theme.dart';
+import 'package:smart_couple/features/authentication/application/registration_legal.dart';
 import 'package:smart_couple/features/authentication/presentation/auth_screens.dart';
 import 'package:smart_couple/l10n/app_localizations.dart';
 
@@ -16,6 +17,11 @@ Future<void> _pump(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
+      overrides: [
+        registrationLegalProvider.overrideWith(
+          (ref) async => const RegistrationLegal(null, null, required: false),
+        ),
+      ],
       child: MaterialApp(
         theme: AppTheme.light,
         locale: const Locale('en'),

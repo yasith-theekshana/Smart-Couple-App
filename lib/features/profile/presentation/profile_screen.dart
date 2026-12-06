@@ -2,7 +2,6 @@ import '../../administration/mobile_content.dart';
 
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -15,10 +14,8 @@ import '../../../core/widgets/design_system.dart';
 import '../../authentication/application/auth_controllers.dart';
 import '../../authentication/application/auth_repository.dart';
 import '../../authentication/application/registration_legal.dart';
-import '../../authentication/application/supabase_auth_repository.dart';
 import '../../administration/published_legal.dart';
 import '../../couple/application/supabase_workspace_providers.dart';
-import '../application/profile_providers.dart';
 import '../application/supabase_profile_providers.dart';
 import '../data/supabase_profile_repository.dart';
 import '../data/user_profile.dart';
@@ -33,10 +30,7 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(authSessionProvider).asData?.value;
-    final usesSupabase = ref.watch(activeSupabaseAuthProvider) != null;
-    final state = usesSupabase
-        ? ref.watch(supabaseProfileProvider)
-        : ref.watch(activeProfileProvider);
+    final state = ref.watch(supabaseProfileProvider);
     final profile = state.asData?.value;
     return Scaffold(
       body: AppPage(
@@ -47,7 +41,7 @@ class ProfileScreen extends ConsumerWidget {
             onBack: () => context.go(backDestination ?? '/'),
           ),
           if (state.hasError && !state.isLoading)
-            _ProfileStatus(error: state.error, usesSupabase: usesSupabase)
+            _ProfileStatus(error: state.error)
           else if (state.isLoading ||
               session == null ||
               session.uid != profile?.uid)
@@ -55,17 +49,11 @@ class ProfileScreen extends ConsumerWidget {
                     !state.isLoading &&
                     session?.verified == true &&
                     profile == null
-                ? _ProfileStatus(usesSupabase: usesSupabase)
+                ? const _ProfileStatus()
                 : const AppLoadingIndicator()
           else
-            _ProfileDetails(
-              key: ValueKey(profile!.uid),
-              profile: profile,
-              usesSupabase: usesSupabase,
-            ),
-          if (usesSupabase &&
-              session?.verified == true &&
-              profile?.uid == session?.uid) ...[
+            _ProfileDetails(key: ValueKey(profile!.uid), profile: profile),
+          if (session?.verified == true && profile?.uid == session?.uid) ...[
             const SizedBox(height: 12),
             _AccountPreferences(email: session!.email),
           ],
@@ -206,9 +194,8 @@ class _AccountPreferencesState extends ConsumerState<_AccountPreferences> {
 }
 
 class _ProfileStatus extends ConsumerWidget {
-  const _ProfileStatus({this.error, required this.usesSupabase});
+  const _ProfileStatus({this.error});
   final Object? error;
-  final bool usesSupabase;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -222,9 +209,7 @@ class _ProfileStatus extends ConsumerWidget {
           ),
           AppButton(
             s.authRetry,
-            onPressed: () => usesSupabase
-                ? ref.invalidate(supabaseProfileProvider)
-                : ref.invalidate(activeProfileProvider),
+            onPressed: () => ref.invalidate(supabaseProfileProvider),
           ),
           const AccountSignOutButton(),
         ],
@@ -234,13 +219,8 @@ class _ProfileStatus extends ConsumerWidget {
 }
 
 class _ProfileDetails extends ConsumerStatefulWidget {
-  const _ProfileDetails({
-    required this.profile,
-    required this.usesSupabase,
-    super.key,
-  });
+  const _ProfileDetails({required this.profile, super.key});
   final UserProfile profile;
-  final bool usesSupabase;
 
   @override
   ConsumerState<_ProfileDetails> createState() => _ProfileDetailsState();
@@ -273,21 +253,13 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
     if (_busy || !_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     await _perform(() async {
-      var synced = true;
-      if (widget.usesSupabase) {
-        await ref
-            .read(supabaseProfileProvider.notifier)
-            .save(widget.profile, _username.text, _language);
-      } else {
-        synced = await ref
-            .read(profileEditorProvider)
-            .save(widget.profile, _username.text, _language);
-      }
+      await ref
+          .read(supabaseProfileProvider.notifier)
+          .save(widget.profile, _username.text, _language);
       if (!mounted) return;
       setState(() {
         _editing = false;
         _saved = true;
-        if (!synced) _error = const _NameSyncFailure();
       });
     });
   }
@@ -312,23 +284,9 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
   Widget build(BuildContext context) {
     final s = context.strings;
     final profile = widget.profile;
-    final session = ref.watch(authSessionProvider).asData?.value;
-    final authName = session?.name;
-    final initials = profile.username
-        .trim()
-        .split(RegExp(r'\s+'))
-        .take(2)
-        .map((part) => part.characters.first.toUpperCase())
-        .join();
-    final date = session?.accountCreatedAt ?? profile.createdAt;
-    // The account owner is the partner who created the couple workspace.
-    final workspace = widget.usesSupabase
-        ? ref.watch(supabaseWorkspaceProvider).asData?.value
-        : null;
+    final workspace = ref.watch(supabaseWorkspaceProvider).asData?.value;
     final owner = workspace != null && workspace.isCreator(profile.uid);
-    final photo = widget.usesSupabase
-        ? ref.watch(profilePhotoProvider).asData?.value
-        : null;
+    final photo = ref.watch(profilePhotoProvider).asData?.value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -344,19 +302,12 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
                     fit: BoxFit.cover,
                   ),
                 )
-              : widget.usesSupabase
-              ? const CoupleAvatar(size: 88, borderWidth: 3)
-              : CircleAvatar(
-                  radius: 44,
-                  backgroundColor: AppColors.gold,
-                  foregroundColor: AppColors.navy,
-                  child: Text(initials, style: AppTypography.heading(26)),
-                ),
+              : const CoupleAvatar(size: 88, borderWidth: 3),
           ownerOf: owner ? workspace.name : null,
           // While editing, the header shrinks so the form stays in view.
           compact: _editing,
         ),
-        if (widget.usesSupabase) const ProfilePhotoEditor(),
+        const ProfilePhotoEditor(),
         const SizedBox(height: 16),
         AppCard(
           child: Form(
@@ -370,10 +321,7 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
                     controller: _username,
                     enabled: !_busy,
                     validator: (value) {
-                      final normalize = widget.usesSupabase
-                          ? normalizeSupabaseUsername
-                          : normalizeUsername;
-                      return normalize(value ?? '') == null
+                      return normalizeSupabaseUsername(value ?? '') == null
                           ? s.profileUsernameLength
                           : null;
                     },
@@ -385,12 +333,6 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
                   icon: FontAwesomeIcons.circleCheck,
                   iconColor: AppColors.success,
                 ),
-                if (!widget.usesSupabase && date != null)
-                  _ProfileField(
-                    s.profileCreated,
-                    MaterialLocalizations.of(context).formatMediumDate(date),
-                    icon: FontAwesomeIcons.solidCalendar,
-                  ),
                 if (_editing)
                   DropdownButtonFormField<String>(
                     initialValue: _language,
@@ -431,29 +373,13 @@ class _ProfileDetailsState extends ConsumerState<_ProfileDetails> {
                   ),
                 ] else ...[
                   AppButton(s.profileEdit, onPressed: _busy ? null : _edit),
-                  if (!widget.usesSupabase &&
-                      (authName != profile.username ||
-                          _error is _NameSyncFailure))
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _perform(() async {
-                              await ref
-                                  .read(profileEditorProvider)
-                                  .synchronizeName(profile);
-                              if (mounted) setState(() => _saved = true);
-                            }),
-                      child: Text(s.profileSyncName),
-                    ),
                 ],
                 if (_busy) const AppLoadingIndicator(),
                 if (_saved || _error != null)
                   Semantics(
                     liveRegion: true,
                     child: Text(
-                      _error is _NameSyncFailure
-                          ? s.profileSavedSyncFailed
-                          : _error != null
+                      _error != null
                           ? _profileError(context, _error!)
                           : s.profileSaved,
                       textAlign: TextAlign.center,
@@ -617,10 +543,6 @@ class _ActionRow extends StatelessWidget {
   );
 }
 
-class _NameSyncFailure {
-  const _NameSyncFailure();
-}
-
 class _ProfileField extends StatelessWidget {
   const _ProfileField(
     this.label,
@@ -707,13 +629,12 @@ class AccountSignOutButtonState extends ConsumerState<AccountSignOutButton> {
 String _profileError(BuildContext context, Object error) {
   final s = context.strings;
   final code = switch (error) {
-    FirebaseException(:final code) => code,
     PostgrestException(:final code) => code,
     TimeoutException() => 'unavailable',
     _ => null,
   };
   return switch (code) {
-    'permission-denied' || '42501' => s.profilePermission,
+    '42501' => s.profilePermission,
     'unavailable' ||
     'deadline-exceeded' ||
     'network-request-failed' => s.authNetwork,

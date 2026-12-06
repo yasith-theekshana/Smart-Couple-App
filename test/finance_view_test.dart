@@ -303,6 +303,41 @@ void main() {
     expect(repository.savedPlans, [250000]);
   });
 
+  testWidgets('Expense editor validates and saves a new transaction', (
+    tester,
+  ) async {
+    final repository = _BudgetWarningRepository();
+    await _pump(tester, repository: repository);
+    await _openTab(tester, 'EXPENSES');
+    await tester.tap(find.byTooltip('Add'));
+    await tester.pumpAndSettle();
+    final category = find.text('LEISURE');
+    await tester.ensureVisible(category);
+    await tester.tap(category);
+
+    final next = find.text('CONTINUE');
+    await tester.ensureVisible(next);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(repository.savedExpenses, isEmpty);
+    expect(next, findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).first, 'Train fare');
+    await tester.pump();
+    await tester.ensureVisible(next);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, '18.75');
+    final save = find.text('CONFIRM');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    final saved = repository.savedExpenses.single;
+    expect(saved.title, 'Train fare');
+    expect(saved.payments.values.single, 1875);
+  });
+
   testWidgets(
     'Expenses warn about combined spending and a single large expense',
     (tester) async {

@@ -2,7 +2,6 @@ import '../../administration/published_legal.dart';
 
 import 'dart:async';
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -224,9 +223,7 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
   LegalConsent? _agreement;
   String? _legalNotice;
 
-  bool get _hasSupabaseRegistration =>
-      widget.mode == AuthMode.register &&
-      ref.read(activeSupabaseAuthProvider) != null;
+  bool get _isRegistration => widget.mode == AuthMode.register;
 
   bool get _validRegistrationFields =>
       requiredText(context, _name.text) == null &&
@@ -248,7 +245,7 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
     final email = _email.text.trim();
     final language = Localizations.localeOf(context).languageCode;
     final requiresAgreement =
-        _hasSupabaseRegistration &&
+        _isRegistration &&
         ref.read(registrationLegalProvider).asData?.value.required != false;
     final agreed = _agreement;
     if (requiresAgreement &&
@@ -348,9 +345,7 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
     final recovering = widget.mode == AuthMode.newPassword;
     final needsConfirmation = widget.mode == AuthMode.register || recovering;
     final authFlow = ref.watch(supabaseAuthFlowProvider);
-    final legal = _hasSupabaseRegistration
-        ? ref.watch(registrationLegalProvider)
-        : null;
+    final legal = _isRegistration ? ref.watch(registrationLegalProvider) : null;
     final requiresAgreement =
         legal != null && legal.asData?.value.required != false;
     final consent = legal?.asData?.value.consent(context.languageCode);
@@ -780,7 +775,6 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
         if (mounted) setState(() {});
       });
     }
-    final registrationError = ref.watch(registrationControllerProvider).error;
     return Scaffold(
       body: AppPage(
         children: [
@@ -837,11 +831,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                     child: Text(s.signOut),
                   ),
                 if (_busy) const AppLoadingIndicator(),
-                if (_message != null)
-                  _AuthMessage(_message!(s))
-                else if (registrationError is RegistrationSetupFailure &&
-                    registrationError.uid == user?.uid)
-                  _AuthMessage(s.authRegistrationIncomplete, isError: true),
+                if (_message != null) _AuthMessage(_message!(s)),
               ],
             ),
           ),
@@ -898,7 +888,6 @@ String _authError(AppLocalizations s, Object error) {
   }
   final code = switch (error) {
     AuthException(:final code) => code,
-    FirebaseAuthException(:final code) => code,
     _ => null,
   };
   return switch (code) {

@@ -3,7 +3,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth_repository.dart';
 import 'registration_legal.dart';
-import 'supabase_auth_repository.dart';
 
 final registrationControllerProvider =
     NotifierProvider<RegistrationController, AsyncValue<void>>(
@@ -32,18 +31,9 @@ class RegistrationController extends Notifier<AsyncValue<void>> {
   }) async {
     state = const AsyncLoading();
     try {
-      final repository = ref.read(authRepositoryProvider);
-      if (repository is SupabaseAuthRepository) {
-        await repository.register(
-          name,
-          email,
-          password,
-          language,
-          agreement: agreement,
-        );
-      } else {
-        await repository.register(name, email, password, language);
-      }
+      await ref
+          .read(authRepositoryProvider)
+          .register(name, email, password, language, agreement: agreement);
       ref.read(verificationControllerProvider).recordInitialSend(email);
       state = const AsyncData(null);
     } catch (error, stack) {

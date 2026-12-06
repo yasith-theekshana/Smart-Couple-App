@@ -51,3 +51,6 @@ app.*.map.json
 
 # Generated Flutter localization sources
 /lib/l10n/app_localizations*.dart
+
+# Local APKs retained before cleanup
+/.cleanup-apks/

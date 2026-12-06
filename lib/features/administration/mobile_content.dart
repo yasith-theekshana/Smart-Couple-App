@@ -13,7 +13,7 @@ import '../household/household_data.dart';
 
 const _platform = MethodChannel('smartcouple/administration');
 const _cacheTime = Duration(minutes: 5);
-bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+bool get _android => defaultTargetPlatform == TargetPlatform.android;
 
 String _label(BuildContext context, String en, String fr) =>
     context.languageCode == 'en' ? en : fr;

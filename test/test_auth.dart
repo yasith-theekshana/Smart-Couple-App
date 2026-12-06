@@ -1,7 +1,8 @@
 import 'dart:async';
 
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:smart_couple/features/authentication/application/auth_repository.dart';
+import 'package:smart_couple/features/authentication/application/registration_legal.dart';
 
 const verifiedSession = (
   uid: 'test',
@@ -36,8 +37,9 @@ class TestAuth implements AuthRepository {
     String name,
     String email,
     String password,
-    String language,
-  ) async {
+    String language, {
+    LegalConsent? agreement,
+  }) async {
     registrations++;
     setSession((
       uid: 'test',
@@ -50,7 +52,7 @@ class TestAuth implements AuthRepository {
 
   @override
   Future<void> login(String email, String password) async {
-    throw FirebaseAuthException(code: 'network-request-failed');
+    throw AuthRetryableFetchException(message: 'Network unavailable');
   }
 
   @override

@@ -1,6 +1,10 @@
 # SmartCouple project status
 
-Updated 1 December 2026
+Updated 6 December 2026
+
+SmartCouple is an Android-only Flutter application with Supabase for authentication, household data, content, private photos and Realtime. The Android cleanup retires Firebase, the demo routes and assets, and the Flutter web scaffold. See the [cleanup report](PROJECT_CLEANUP_REPORT.md) for the verification results and file inventory.
+
+The release work still includes legal publication and agreement activation, signed physical-device testing, and archive retention. The dated milestones below preserve the development and deployment history.
 
 ## Current milestone
 
@@ -945,3 +949,11 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 - The final hosted test verified the same photo URL is denied after departure, direct Storage is denied even to active members, and a remaining partner receives the update over private Realtime. It also passed profile and workspace upload, replacement and removal, ownership transfer, last-member archival, profile-object cleanup during deletion, and loss of Auth access. Dedicated fixture writes were confined to the test accounts and their workspaces.
 - Flutter analyzed cleanly and passed 93 tests, including pre-publication registration. All ten disposable SQL suites and membership and finance concurrency checks passed. The final debug APK built and installed on Pixel 7. The emulator initially returned no accessibility root during the cold transition. The app subsequently showed 29 UI nodes and retained them on foreground resume. Full gallery upload from Android, slow-network and expired-session coverage, and a signed physical-device run remain open.
 - A cold launch with emulator Wi-Fi and mobile data disabled rendered 12 app accessibility nodes. Restored the original network settings and cold-started the app again. The final production inventory confirmed all four authorized rollout migrations, agreement migration absent, and zero remaining dedicated accounts, test archives or private photo objects after cleanup. `git diff --check` passed.
+
+### 2026-12-06 SLST - Android-only Supabase cleanup
+
+- Started from `new/uii` at `115843d642be3d5f2c94a0c6b2b9db5be87533af`. The recovery branch is `checkpoint/pre-android-cleanup-20261206`. The final cleanup commit is identified by `cleanup/android-supabase-20261206`.
+- Removed the Firebase SDK wiring, Firestore repositories and emulator suite, demo routes and assets, Montserrat, and the Flutter web scaffold. Retained the existing Android UI, French and English, EUR onboarding, app ID, Supabase schema, migrations, functions, and private photo integration. Updated the router, auth interface, workspace and profile screens, locale handling, Gradle, manifests, dependencies and onboarding documentation.
+- Migrated the automated coverage to production routes and isolated Supabase fixtures, including Finance editor saves, profile editing, invitation and workspace flows, and Shopping and Calendar writes. Flutter analyze reported no issues, the formatter check was clean, and all 87 tests passed without the previous expense tap warning. All 22 migrations, 10 SQL suites, and both concurrency scripts passed on disposable PostgreSQL.
+- The production-configured debug APK built, installed and launched on Pixel 7. Read-only checks opened Home, Finance, Shopping, Calendar and Tasks against the existing session. The comparable APK shrank from 179,167,215 to 171,730,895 bytes. No production records or deployment settings were changed.
+- Legal publication, agreement activation, signed physical-device verification and archive retention remain open. Follow-up also includes the French layout overflow seen at 330 px. The [cleanup report](PROJECT_CLEANUP_REPORT.md) contains the measured results and exact file inventory.
