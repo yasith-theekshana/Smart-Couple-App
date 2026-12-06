@@ -1,4 +1,25 @@
 {
+  "@recoveryPasswordMinimum": {"placeholders":{"minimum":{"type":"int"}}},
+  "recoveryPasswordMinimum": "Use at least {minimum} characters.",
+  "recoveryBackToSignIn": "Back to sign in",
+  "recoverySuccessTitle": "Password reset successful",
+  "recoverySendCode": "Send verification code",
+  "recoveryRequestHelp": "Enter your email to receive a verification code.",
+  "recoveryVerifyHeading": "Verify your identity",
+  "recoveryCodeSent": "Check your inbox for the verification code. If an account exists, we’ll send it to {email}.",
+  "recoveryCodeLabel": "Verification code",
+  "recoveryCodeLength": "Enter all eight digits.",
+  "recoveryVerifyCode": "Verify code",
+  "recoveryResendCode": "Resend code",
+  "recoveryChangeEmail": "Change email",
+  "recoveryCodeRejected": "This code is incorrect, expired, or already used. Try again or request a new code.",
+  "@recoveryCodeSent": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "legalAgreementLead": "I have read the ",
   "legalPrivacyLink": "Privacy Policy",
   "legalAgreementJoin": " and agree to the ",
@@ -53,8 +74,8 @@
   "workspaceLeaveWarning": "You will lose access to this workspace. Shared records stay in the workspace. If you own it, your partner becomes the owner. A workspace with no remaining member is archived.",
   "workspaceLeaveFailed": "Could not leave the workspace. Try again.",
   "accountChangePassword": "Change password",
-  "accountRecoveryConfirm": "Send a secure password reset link to your verified email address?",
-  "accountRecoverySent": "Check your email for the password reset link.",
+  "accountRecoveryConfirm": "Send a password reset code to your verified email? You’ll be signed out to continue.",
+  "accountRecoverySent": "If an account exists, a verification code will be sent.",
   "accountRecoveryFailed": "Could not request a password reset. Try again later.",
   "accountLinkFailed": "Could not open this link.",
   "accountPrivacy": "Privacy policy",
@@ -188,7 +209,6 @@
   "register": "Create account",
   "forgotPassword": "Forgot password?",
   "resetPassword": "Reset password",
-  "resetSent": "If an account exists for this email address, you’ll receive a password reset link.",
   "verifyEmail": "Verify email",
   "verifyHelp": "Open the verification link in your inbox, then return here to continue.",
   "signOut": "Sign out",

@@ -2,7 +2,7 @@
 
 Updated 6 December 2026
 
-SmartCouple is an Android-only Flutter application with Supabase for authentication, household data, content, private photos and Realtime. The Android cleanup retires Firebase, the demo routes and assets, and the Flutter web scaffold. See the [cleanup report](PROJECT_CLEANUP_REPORT.md) for the verification results and file inventory.
+SmartCouple is an Android-only Flutter application with Supabase for authentication, household data, content, private photos and Realtime. The Android cleanup retires Firebase, the demo routes and assets, and the Flutter web scaffold. See the [cleanup report](PROJECT_REFERENCE.md#reference-project-cleanup-report) for the verification results and file inventory.
 
 The release work still includes legal publication and agreement activation, signed physical-device testing, and archive retention. The dated milestones below preserve the development and deployment history.
 
@@ -10,7 +10,7 @@ The release work still includes legal publication and agreement activation, sign
 
 **The original SmartCouple UI is restored on the production app (30 November 2026).** The reference website's design system — colours, Playfair Display and Inter typography, Font Awesome icons, the SmartCouple logo, cards, sheets, modals, bottom navigation and motion — is rebuilt natively in Flutter and drives the Supabase-connected dashboard, Finance, Shopping, Household Tasks, Calendar, article reader and profile sheet. The generic household list layout recorded below is **superseded**. Backend, providers, repositories, routing guards and feature flags are unchanged. Work is on local branch `ui/original-restoration`; checkpoint `checkpoint/pre-ui-restoration` points to `d5ca3bf`.
 
-**The administrator website has been removed from the mobile repository (29 November 2026).** It will be developed as the independent project Smart-Couple-Admin-Panel. The shared article schema, editorial authorization, RLS and SQL security suite stay here. The backend contract is in [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md). References below to the integrated `admin-panel/` editorial panel describe a **superseded** architecture and are kept as history.
+**The administrator website has been removed from the mobile repository (29 November 2026).** It will be developed as the independent project Smart-Couple-Admin-Panel. The shared article schema, editorial authorization, RLS and SQL security suite stay here. The backend contract is in [ADMIN_PANEL_INTEGRATION.md](PROJECT_REFERENCE.md#reference-admin-panel-integration). References below to the integrated `admin-panel/` editorial panel describe a **superseded** architecture and are kept as history.
 
 **Household migrations are deployed.** Production project `rcloiccaojcbohrfcjxx` records all five household migrations through `20261129000700`. The default app configuration enables Finance, Shopping, Household Tasks, and Calendar. The disabled-shortcut and undeployed-migration descriptions below are preserved as earlier status snapshots.
 
@@ -28,11 +28,11 @@ The release work still includes legal publication and agreement activation, sign
 
 **Supabase Step 05 is implemented and verified on Android.** The profile remains available in account settings. The app loads the caller's production profile by Auth UUID and initializes a missing profile through `ensure_my_profile()`. It supports username and language edits, retry, and logout. Email comes from Supabase Auth.
 
-**Supabase Step 04B is deployed.** Production project `rcloiccaojcbohrfcjxx` records migration `20261129000000`. The foundation adds profiles, private couple workspaces, and workspace membership with row-level security. See the [database guide](supabase/README.md) for the schema and verification commands.
+**Supabase Step 04B is deployed.** Production project `rcloiccaojcbohrfcjxx` records migration `20261129000000`. The foundation adds profiles, private couple workspaces, and workspace membership with row-level security. See the [database guide](PROJECT_REFERENCE.md#reference-supabase-readme) for the schema and verification commands.
 
 **Supabase migration Step 03 is implemented. Live email verification is pending.** The existing sign-up, sign-in, verification, and password recovery screens use Supabase Auth. The app restores regular sessions, observes refresh and logout events, and blocks authenticated navigation until the email is confirmed. French is the default and English remains available. The Android application ID is `com.smartcouple.app`.
 
-The Project URL and Publishable Key are supplied through Dart defines. The local configuration file, `supabase.local.json`, is Git-ignored. Missing or invalid configuration and initialization failures show localized startup messages. See the [README](README.md#local-development) for development and release commands.
+The Project URL and Publishable Key are supplied through Dart defines. The local configuration file, `supabase.local.json`, is Git-ignored. Missing or invalid configuration and initialization failures show localized startup messages. See the [README](PROJECT_REFERENCE.md#reference-readme) for development and release commands.
 
 ## Verification
 
@@ -73,22 +73,22 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 - The original UI restoration is on local branch `ui/original-restoration`: `27f49e0` (design system and production screens) and `3c52097` (polish and STATUS entry), on top of `d5ca3bf`. Recovery point: local branch `checkpoint/pre-ui-restoration` at `d5ca3bf`. Not merged and not pushed.
 - Administrator panel backup outside the project: `E:/Personal project/Smart Couple mobile app/admin-panel-backup-2026-11-29/` (panel source, browser-test harness, and a Git bundle of the checkpoint branch).
 - Production migrations: `20261129000000` through `20261129000700` deployed. `20261129000800` (articles) and `20261129000900` (workspace departure) are committed locally and not deployed. The `delete-account` Edge Function is not deployed.
-- The administrator website is the independent project Smart-Couple-Admin-Panel. Its backend contract is [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md).
+- The administrator website is the independent project Smart-Couple-Admin-Panel. Its backend contract is [ADMIN_PANEL_INTEGRATION.md](PROJECT_REFERENCE.md#reference-admin-panel-integration).
 
 ## Dashboard and remaining work
 
-1. The project owner reports that the confirmation and recovery URLs are allowlisted and that Brevo custom SMTP is configured. The public settings endpoint confirmed email auth, signups, and required email confirmation. Verifying delivery and email links requires an inbox interaction. See the [dashboard setup](README.md#supabase-auth-dashboard-setup).
+1. The project owner reports that the confirmation and recovery URLs are allowlisted and that Brevo custom SMTP is configured. The public settings endpoint confirmed email auth, signups, and required email confirmation. Verifying delivery and email links requires an inbox interaction. See the [dashboard setup](PROJECT_REFERENCE.md#reference-readme).
 2. Retry with a fresh confirmation link opened on the same Android installation. If Brevo rewrites the link and the failure persists, use a sender that can leave transactional links intact. Then verify password login, session restoration, logout, recovery delivery, and login with the new password.
 3. Verify production invitation creation and acceptance with two authorized accounts, including any email-verification inbox steps.
 
 ### Household and subsequent phases
 
 - Verify every dashboard shortcut and bottom tab on the updated production-connected Android build. Verify shared CRUD and persistence with the two authorized partner sessions.
-- Complete Step 13 relationship articles (the web administrator website is now the independent Smart-Couple-Admin-Panel project; see [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md)), Step 14 account and workspace management, and Step 15 final security, localization, and end-to-end verification after household validation.
+- Complete Step 13 relationship articles (the web administrator website is now the independent Smart-Couple-Admin-Panel project; see [ADMIN_PANEL_INTEGRATION.md](PROJECT_REFERENCE.md#reference-admin-panel-integration)), Step 14 account and workspace management, and Step 15 final security, localization, and end-to-end verification after household validation.
 - For the current production household check, sign in as the second partner on the emulator. Verify access to the four `SCQA1129` fixtures, update Shopping, complete the assigned task, and remove the test fixtures after verification.
 - Supply official HTTPS URLs for privacy, terms, and support. Confirm the editorial account and review production rollout of the local article and workspace-departure migrations. Administrator assignment, website publishing, and privileged Edge Function deployment require approval.
 - Finish fresh-inbox email confirmation and recovery, production editorial-to-mobile publication, and final Step 15 verification.
-- Develop and host Smart-Couple-Admin-Panel in its own repository against [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md). It is outside the scope of this repository.
+- Develop and host Smart-Couple-Admin-Panel in its own repository against [ADMIN_PANEL_INTEGRATION.md](PROJECT_REFERENCE.md#reference-admin-panel-integration). It is outside the scope of this repository.
 - Commit the administrator panel removal on `n/fu` when approved. *(Done: committed as `d5ca3bf` on `n/ad`.)*
 - Restore the original SmartCouple mobile UI from the reference website. *(Done on `ui/original-restoration`; see the 30 November entry.)*
 - Review the restored UI on `ui/original-restoration` and merge it when approved.
@@ -100,7 +100,7 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 
 ### 25 November 2026, 01:10–01:50 SLST — Step 01, Flutter application foundation
 
-**Historical record.** Commits `eb690e6` and `839444c` recorded the Flutter application shell and the first native UI and demo flows. English and French localization formed part of the application foundation. See the [project README](README.md).
+**Historical record.** Commits `eb690e6` and `839444c` recorded the Flutter application shell and the first native UI and demo flows. English and French localization formed part of the application foundation. See the [project README](PROJECT_REFERENCE.md#reference-readme).
 
 ### 29 November 2026, 02:07–02:31 SLST — Firebase backup and Step 02, Supabase integration
 
@@ -114,7 +114,7 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 
 ### 29 November 2026, 22:58 SLST — Steps 08–12, household database deployment
 
-**Verification status.** Disposable Supabase passed the foundation, workspace settings, and household SQL suites, the workspace and invitation membership races, and the [household REST and Realtime suite](supabase/verification/household_rest.py). Two members performed CRUD on all five tables and received private Broadcast events; anonymous reads, unrelated workspace access and modifications, protected audit edits, and invalid assignments were denied. Concurrent inserts for the same monthly budget produced one success and one conflict.
+**Verification status.** Disposable Supabase passed the foundation, workspace settings, and household SQL suites, the workspace and invitation membership races, and the [household REST and Realtime suite](../supabase/verification/household_rest.py). Two members performed CRUD on all five tables and received private Broadcast events; anonymous reads, unrelated workspace access and modifications, protected audit edits, and invalid assignments were denied. Concurrent inserts for the same monthly budget produced one success and one conflict.
 
 **Deployment.** The dry run listed exactly five new migrations. Supabase applied `20261129000300_household_access.sql`, `20261129000400_finance.sql`, `20261129000500_shopping.sql`, `20261129000600_tasks.sql`, and `20261129000700_calendar.sql` to production. The catalog confirmed all five tables with RLS and four policies each, member read grants, protected audit fields, Broadcast triggers, a private channel policy, and a member-only roster RPC. Existing migration files were preserved.
 
@@ -138,13 +138,13 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 
 **Superseded architecture.** The integrated `admin-panel/` directory was removed from this repository on 29 November 2026. Its files remain in commit `080f4ad` on branch `checkpoint/pre-admin-panel-removal` and in the external backup listed in the removal entry below. The migration and SQL suite in this entry remain active.
 
-**Verification status.** The disposable [article SQL suite](supabase/verification/relationship_articles.sql) passed. It verified draft privacy, verified-user access to published articles, denial of normal-user mutation and self-promotion, and server publication timestamps. TypeScript and the Vite production build passed. Production article deployment, authorized administrator assignment, hosting approval, and browser-to-mobile verification remain pending.
+**Verification status.** The disposable [article SQL suite](../supabase/verification/relationship_articles.sql) passed. It verified draft privacy, verified-user access to published articles, denial of normal-user mutation and self-promotion, and server publication timestamps. TypeScript and the Vite production build passed. Production article deployment, authorized administrator assignment, hosting approval, and browser-to-mobile verification remain pending.
 
 ### 29 November 2026, 23:29 SLST — Step 14, settings and account management preview
 
-**Implementation.** Account settings can request a password reset through the existing verified-email flow and show the app version. Official privacy, terms, and support URLs can be supplied through Dart configuration. Migration `20261129000900_workspace_departure.sql` supports leaving, ownership transfer, and archiving an empty workspace. The [account deletion function](supabase/functions/delete-account/index.ts) checks the current caller and password before deletion. Departure and deletion preserve household records.
+**Implementation.** Account settings can request a password reset through the existing verified-email flow and show the app version. Official privacy, terms, and support URLs can be supplied through Dart configuration. Migration `20261129000900_workspace_departure.sql` supports leaving, ownership transfer, and archiving an empty workspace. The [account deletion function](../supabase/functions/delete-account/index.ts) checks the current caller and password before deletion. Departure and deletion preserve household records.
 
-**Verification status.** The disposable [workspace departure SQL suite](supabase/verification/workspace_departure.sql) passed. The [local account deletion HTTP suite](supabase/verification/account_deletion.py) rejected unauthenticated and wrong-password calls and arbitrary target IDs. It verified owner transfer, archive on final departure, audit cleanup, retry rejection, and continued visibility of shared records to the remaining member. No privileged function was deployed. The destructive controls remain gated in the normal Android build.
+**Verification status.** The disposable [workspace departure SQL suite](../supabase/verification/workspace_departure.sql) passed. The [local account deletion HTTP suite](../supabase/verification/account_deletion.py) rejected unauthenticated and wrong-password calls and arbitrary target IDs. It verified owner transfer, archive on final departure, audit cleanup, retry rejection, and continued visibility of shared records to the remaining member. No privileged function was deployed. The destructive controls remain gated in the normal Android build.
 
 ### 29 November 2026, 23:50 SLST — Administrator website separated from the mobile repository
 
@@ -156,7 +156,7 @@ The Project URL and Publishable Key are supplied through Dart defines. The local
 
 **Preserved.** Migration `20261129000800_relationship_articles.sql` (unmodified and still undeployed), `admin_users`, `is_article_admin()`, the article RLS policies, grants and publication trigger, the `relationship_articles.sql` security suite, the mobile published-article reader, and all feature flags with their defaults (`ENABLE_RELATIONSHIP_ARTICLES`, `ENABLE_WORKSPACE_DEPARTURE` and `ENABLE_ACCOUNT_DELETION` off). No migration, Edge Function or production record was changed or deployed. No mobile UI was changed.
 
-**Documentation.** Added [ADMIN_PANEL_INTEGRATION.md](ADMIN_PANEL_INTEGRATION.md) with the backend contract for the independent website: connection, schema, authorization, RLS, CRUD, publication lifecycle, localization, security restrictions, and integration testing. README.md and supabase/README.md now point to it instead of the removed panel guide.
+**Documentation.** Added [ADMIN_PANEL_INTEGRATION.md](PROJECT_REFERENCE.md#reference-admin-panel-integration) with the backend contract for the independent website: connection, schema, authorization, RLS, CRUD, publication lifecycle, localization, security restrictions, and integration testing. README.md and supabase/README.md now point to it instead of the removed panel guide.
 
 **Verification status.** `flutter pub get` succeeded. `flutter analyze` reported no issues. All 31 Flutter tests passed, unchanged from the baseline. `flutter build apk --debug --dart-define-from-file=supabase.local.json` built `build/app/outputs/flutter-apk/app-debug.apk`. A repository search found no remaining administrator website code, dependencies or broken `admin-panel` links. The remaining mentions are historical STATUS.md text and the integration guide.
 
@@ -230,11 +230,11 @@ No application source, UI, backend, migration, dependency, flag or production re
 - release signing.
 
 **Reports.**
-- [FULL_PROJECT_AUDIT.md](FULL_PROJECT_AUDIT.md)
-- [UI_BACKEND_MAPPING.md](UI_BACKEND_MAPPING.md)
-- [FEATURE_GAP_REPORT.md](FEATURE_GAP_REPORT.md)
+- [FULL_PROJECT_AUDIT.md](PROJECT_REFERENCE.md#reference-full-project-audit)
+- [UI_BACKEND_MAPPING.md](PROJECT_REFERENCE.md#reference-ui-backend-mapping)
+- [FEATURE_GAP_REPORT.md](PROJECT_REFERENCE.md#reference-feature-gap-report)
 - [AUDIT_TEST_RESULTS.md](AUDIT_TEST_RESULTS.md)
-- [BACKEND_COMPLETION_PLAN.md](BACKEND_COMPLETION_PLAN.md)
+- [BACKEND_COMPLETION_PLAN.md](PROJECT_REFERENCE.md#reference-backend-completion-plan)
 
 **Next steps.** These await owner approval:
 1. Restore the full local Supabase tooling and run the blocked suites.
@@ -784,7 +784,7 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 - **Sources inspected.** Website checkout `3d63152a78b248c551c7d5e0d6af44954a9c5f1c`. `src/pages/test/MobileMenages.tsx` is the Weekly implementation. Related sources were `MobileAppTest.tsx`, `MobileHome.tsx`, `MobileTypes.ts`, `MobileCalendar.tsx`, `translations.ts`, `src/App.tsx`, `src/main-mobile.tsx` and `src/index.css`. The deployed JS and CSS were byte-identical to the local mobile build.
 - **Findings.** The reference opens 6–12 April 2026 with a week range, room filters and one combined count. The two-step editor saves zone, title, assignee, date and Once/Weekly recurrence. Shared assignment is one row and one checkbox. Recurring tasks bypass the Weekly date filter and share their status across all weeks. Calendar instead projects dates from the anchor. Tasks are in memory and reset on refresh. UTC parsing shifts Monday tasks into the previous week west of UTC and can give Create the wrong local date.
 - **Verification.** Headless Chromium covered navigation, filtering, completion, create, edit prefill and cancel, deletion and refresh using disposable prototype state. Date arithmetic was checked under Asia/Colombo, Europe/Paris and America/Los_Angeles.
-- **Report.** [TASKS_WEEKLY_TAB_ANALYSIS.md](TASKS_WEEKLY_TAB_ANALYSIS.md) contains workflows, source line references, UI details, limitations and implementation requirements.
+- **Report.** [TASKS_WEEKLY_TAB_ANALYSIS.md](PROJECT_REFERENCE.md#reference-tasks-weekly-tab-analysis) contains workflows, source line references, UI details, limitations and implementation requirements.
 - **Recommended next step.** Agree on local-date defaults, occurrence semantics and shared completion before planning Flutter or Supabase changes.
 
 ## 2026-12-02 18:27:16 +05:30 · Production editorial migration
@@ -876,7 +876,7 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 - Audited `new/uii` at `b74bd4a`. Static analysis was clean, all 90 Flutter tests passed, and the Android debug and web builds succeeded. The current web build rendered in isolated Chrome. A fresh Android run reached signed-in Home with Impeller disabled before the emulator later disconnected.
 - All 18 migrations applied in disposable SQL. Seven existing SQL suites and supplemental workspace-photo and task-recurrence checks passed. Production read-only checks confirmed deployed Finance, Tasks and article migrations and row-level security on all 19 public tables.
 - **Open release items.** Workspace-photo migration and workspace departure remain pending in production, and the deletion endpoint returns 404. Play release also needs the external account-deletion path, privacy configuration and upload signing. Web confirmation and recovery still use the Android callback scheme.
-- **Reports.** [Full audit](FULL_PROJECT_AUDIT.md#system-audit-refresh--2026-12-02-slst) and [test results](AUDIT_TEST_RESULTS.md#2026-12-02-slst--system-audit-refresh-revision-b74bd4a). Production access was read-only. Prior status history was preserved.
+- **Reports.** [Full audit](PROJECT_REFERENCE.md#reference-full-project-audit) and [test results](AUDIT_TEST_RESULTS.md#2026-12-02-slst--system-audit-refresh-revision-b74bd4a). Production access was read-only. Prior status history was preserved.
 
 ## 2026-12-03 00:41:57 +05:30 · Administration expansion in development
 - Recovery checkpoint at b74bd4a. New canonical migration 20261203000000 adds narrowly scoped operations access, announcements, APK release configuration and legal revisions. Independent registration-agreement migration remains outside this expansion. No production deployment.
@@ -956,4 +956,23 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 - Removed the Firebase SDK wiring, Firestore repositories and emulator suite, demo routes and assets, Montserrat, and the Flutter web scaffold. Retained the existing Android UI, French and English, EUR onboarding, app ID, Supabase schema, migrations, functions, and private photo integration. Updated the router, auth interface, workspace and profile screens, locale handling, Gradle, manifests, dependencies and onboarding documentation.
 - Migrated the automated coverage to production routes and isolated Supabase fixtures, including Finance editor saves, profile editing, invitation and workspace flows, and Shopping and Calendar writes. Flutter analyze reported no issues, the formatter check was clean, and all 87 tests passed without the previous expense tap warning. All 22 migrations, 10 SQL suites, and both concurrency scripts passed on disposable PostgreSQL.
 - The production-configured debug APK built, installed and launched on Pixel 7. Read-only checks opened Home, Finance, Shopping, Calendar and Tasks against the existing session. The comparable APK shrank from 179,167,215 to 171,730,895 bytes. No production records or deployment settings were changed.
-- Legal publication, agreement activation, signed physical-device verification and archive retention remain open. Follow-up also includes the French layout overflow seen at 330 px. The [cleanup report](PROJECT_CLEANUP_REPORT.md) contains the measured results and exact file inventory.
+- Legal publication, agreement activation, signed physical-device verification and archive retention remain open. Follow-up also includes the French layout overflow seen at 330 px. The [cleanup report](PROJECT_REFERENCE.md#reference-project-cleanup-report) contains the measured results and exact file inventory.
+
+### 2026-12-06 SLST - Native password recovery codes
+
+- Replaced Android browser-based password reset with a six-digit Supabase recovery OTP. Forgot Password and the Account Settings password action open the native French/English verification screen. Registration email confirmation still uses its existing link.
+- The recovery route is gated by server verification and uses an in-memory session. The password update ends that session and returns to Sign In with confirmation.
+- Flutter analysis passed and all 89 Flutter tests passed. The configured debug APK installed and resumed on Pixel 7. Android resolved the registration confirmation URI and had no handler for the retired recovery URI.
+- The [password recovery report](PASSWORD_RECOVERY_FIX_REPORT.md) contains the complete French/English Brevo-delivered HTML template and hosted acceptance checklist. Saving the template and testing actual delivery, old/new passwords, expired and reused codes, and profile/workspace preservation with a dedicated hosted account remain pending.
+
+### 2026-12-06 SLST - Recovery screens and email template rollout
+
+- Added the recovery request instructions, six digit boxes with native editing and paste, and a success screen with Back to Sign In. The recovery session stays out of household routes and ends before confirmation.
+- Added the standalone Supabase OTP HTML template and clarified rollout ordering for older link-based APKs. The resend interval and minimum password length can be configured to match the existing Auth project. Registration confirmation remains unchanged.
+- Flutter dependency resolution, analysis and all 90 tests passed. The configured debug APK installed and resumed on Pixel 7 after a cold app relaunch. Recovery screens were exercised in widget tests.
+- The [implementation report](PASSWORD_RECOVERY_IMPLEMENTATION_REPORT.md) includes the subject, exact Dashboard instructions and dedicated-account acceptance checklist. Publishing the hosted template and verifying live Brevo delivery and password behavior remain open.
+
+### 2026-12-06 SLST - Match the hosted eight-digit recovery code
+
+- A delivered recovery email showed that hosted Supabase issues eight digits. The Android input, paste limit, validation messages and local email template now match.
+- Flutter analysis and all 90 tests passed, including eight-digit paste through mocked Supabase verification. The rebuilt APK installed and cold-launched on Pixel 7. Hosted email wording still needs the updated template if it currently says six digits.

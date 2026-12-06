@@ -11,7 +11,15 @@ import 'registration_legal.dart';
 
 const authCallbackOrigin = 'com.smartcouple.app://auth';
 
-enum AuthLinkStage { idle, processing, recovery, invalid, passwordChanged }
+enum AuthLinkStage {
+  idle,
+  processing,
+  recoveryCode,
+  recoveryVerifying,
+  recovery,
+  invalid,
+  passwordChanged,
+}
 
 typedef SupabaseAuthFlow = ({String? pendingEmail, AuthLinkStage stage});
 
@@ -71,6 +79,41 @@ class SupabaseAuthRepository implements AuthRepository {
   late final StreamSubscription<Uri> _links;
   final flow = ValueNotifier<SupabaseAuthFlow>(_signedOutFlow);
   String? _recoveryUserId;
+  final _resendAfter = <String, DateTime>{};
+  bool _requestingRecovery = false;
+
+  static const recoveryResendInterval = Duration(
+    seconds: int.fromEnvironment(
+      'SUPABASE_RECOVERY_RESEND_SECONDS',
+      defaultValue: 60,
+    ),
+  );
+  static const recoveryPasswordMinLength = int.fromEnvironment(
+    'SUPABASE_RECOVERY_PASSWORD_MIN_LENGTH',
+    defaultValue: 8,
+  );
+
+  void dismissRecoverySuccess() {
+    if (flow.value.stage == AuthLinkStage.passwordChanged) {
+      _setStage(AuthLinkStage.idle);
+    }
+  }
+
+  int get recoveryResendSeconds => _resendSecondsFor(flow.value.pendingEmail);
+
+  int _resendSecondsFor(String? address) {
+    final remaining = _resendAfter[address]?.difference(DateTime.now());
+    return remaining == null || remaining <= Duration.zero
+        ? 0
+        : (remaining.inMilliseconds / 1000).ceil();
+  }
+
+  bool get _inRecovery => switch (flow.value.stage) {
+    AuthLinkStage.recoveryCode ||
+    AuthLinkStage.recoveryVerifying ||
+    AuthLinkStage.recovery => true,
+    _ => false,
+  };
   bool _disposed = false;
 
   void dispose() {
@@ -103,7 +146,7 @@ class SupabaseAuthRepository implements AuthRepository {
     Timer? expiration;
     void publishSession() {
       expiration?.cancel();
-      final current = _currentSession();
+      final current = _inRecovery ? null : _currentSession();
       sink.add(current);
       final expiresAt = _auth.currentSession?.expiresAt;
       if (current != null && expiresAt != null) {
@@ -120,9 +163,11 @@ class SupabaseAuthRepository implements AuthRepository {
         sink.close();
       },
     );
+    flow.addListener(publishSession);
     publishSession();
     sink.onCancel = () async {
       expiration?.cancel();
+      flow.removeListener(publishSession);
       await subscription.cancel();
     };
   }).distinct();
@@ -189,11 +234,97 @@ class SupabaseAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> resetPassword(String email, String language) =>
-      _auth.resetPasswordForEmail(
-        _normalizeEmail(email),
-        redirectTo: '$authCallbackOrigin/recovery',
+  Future<void> resetPassword(String email, String language) async {
+    final address = _normalizeEmail(email);
+    if (_requestingRecovery ||
+        (_inRecovery && flow.value.stage != AuthLinkStage.recoveryCode)) {
+      throw StateError('Recovery is already in progress');
+    }
+    final resending = flow.value.stage == AuthLinkStage.recoveryCode;
+    if (resending && _resendSecondsFor(address) > 0) {
+      throw const AuthException('Try again later.', statusCode: '429');
+    }
+    _requestingRecovery = true;
+    try {
+      _resendAfter.removeWhere((_, expiry) => !expiry.isAfter(DateTime.now()));
+      try {
+        if (_resendSecondsFor(address) == 0) {
+          await _auth.resetPasswordForEmail(address);
+        }
+      } on AuthException catch (error) {
+        final rateLimited =
+            error.statusCode == '429' ||
+            error.code == 'over_email_send_rate_limit' ||
+            error.code == 'over_request_rate_limit';
+        if (rateLimited) {
+          _resendAfter[address] = DateTime.now().add(recoveryResendInterval);
+          if (resending) rethrow;
+        } else if (error.code != 'user_not_found' &&
+            error.code != 'email_not_confirmed') {
+          rethrow;
+        }
+      }
+      _resendAfter.putIfAbsent(
+        address,
+        () => DateTime.now().add(recoveryResendInterval),
       );
+      _setStage(AuthLinkStage.recoveryCode, email: address);
+      if (_auth.currentSession != null) await _finishLocalSignOut();
+    } finally {
+      _requestingRecovery = false;
+    }
+  }
+
+  void abandonRecoveryCode() {
+    if (flow.value.stage == AuthLinkStage.recoveryCode &&
+        !_requestingRecovery) {
+      _setStage(AuthLinkStage.idle);
+    }
+  }
+
+  Future<void> verifyRecoveryCode(String code) async {
+    final address = flow.value.pendingEmail;
+    if (flow.value.stage != AuthLinkStage.recoveryCode ||
+        address == null ||
+        _requestingRecovery) {
+      throw AuthSessionMissingException();
+    }
+    _setStage(AuthLinkStage.recoveryVerifying, email: address);
+    _storage.pausePersistence = true;
+    try {
+      await _storage.removePersistedSession();
+      final result = await _auth.verifyOTP(
+        email: address,
+        token: code,
+        type: OtpType.recovery,
+      );
+      final session = result.session;
+      if (session == null ||
+          session.isExpired ||
+          _normalizeEmail(session.user.email ?? '') != address) {
+        throw AuthSessionMissingException();
+      }
+      _recoveryUserId = session.user.id;
+      _setStage(AuthLinkStage.recovery, email: address);
+    } catch (_) {
+      try {
+        await _finishLocalSignOut();
+      } finally {
+        _storage.pausePersistence = false;
+        _setStage(AuthLinkStage.recoveryCode, email: address);
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _finishLocalSignOut() async {
+    if (_auth.currentSession == null) return;
+    try {
+      await _auth.signOut(scope: SignOutScope.local);
+    } on AuthException {
+      if (_auth.currentSession != null) rethrow;
+    }
+  }
 
   @override
   Future<void> sendVerification(String language) async {
@@ -229,9 +360,10 @@ class SupabaseAuthRepository implements AuthRepository {
   Future<void> handleCallback(Uri uri) async {
     if (uri.scheme != 'com.smartcouple.app' ||
         uri.authority != 'auth' ||
-        (uri.path != '/confirm' && uri.path != '/recovery') ||
-        flow.value.stage == AuthLinkStage.processing ||
-        flow.value.stage == AuthLinkStage.recovery) {
+        uri.path != '/confirm' ||
+        _inRecovery ||
+        _requestingRecovery ||
+        flow.value.stage == AuthLinkStage.processing) {
       return;
     }
     final pendingEmail = flow.value.pendingEmail;
@@ -252,13 +384,9 @@ class SupabaseAuthRepository implements AuthRepository {
       exchanged = true;
       final recovery =
           result.redirectType == AuthChangeEvent.passwordRecovery.name;
-      if (recovery != (uri.path == '/recovery')) {
+      if (recovery) {
         await signOut();
         _setStage(AuthLinkStage.invalid, email: pendingEmail);
-      } else if (recovery) {
-        await _storage.removePersistedSession();
-        _recoveryUserId = result.session.user.id;
-        _setStage(AuthLinkStage.recovery);
       } else {
         _storage.pausePersistence = false;
         await _storage.persistSession(jsonEncode(result.session.toJson()));
@@ -284,16 +412,20 @@ class SupabaseAuthRepository implements AuthRepository {
     final session = _currentSession();
     if (flow.value.stage != AuthLinkStage.recovery ||
         session == null ||
-        !session.verified ||
         session.uid != _recoveryUserId) {
+      if (flow.value.stage == AuthLinkStage.recovery) {
+        final email = flow.value.pendingEmail;
+        await _finishLocalSignOut();
+        _recoveryUserId = null;
+        _storage.pausePersistence = false;
+        _setStage(AuthLinkStage.recoveryCode, email: email);
+      }
       throw AuthSessionMissingException();
     }
     await _auth.updateUser(UserAttributes(password: password));
-    try {
-      await signOut();
-    } on AuthException {
-      if (_auth.currentSession != null) rethrow;
-    }
+    await _finishLocalSignOut();
+    _recoveryUserId = null;
+    _storage.pausePersistence = false;
     _setStage(AuthLinkStage.passwordChanged);
   }
 }

@@ -3,6 +3,7 @@ import '../../administration/published_legal.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -215,7 +216,6 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
   late final _email = TextEditingController(text: widget.initialEmail);
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
-  bool _resetRequested = false;
   bool _busy = false;
   bool _showPassword = false;
   bool _showConfirmation = false;
@@ -262,7 +262,6 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
     setState(() {
       _busy = true;
       _error = null;
-      _resetRequested = false;
     });
     try {
       switch (widget.mode) {
@@ -287,7 +286,6 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
           await ref
               .read(passwordResetControllerProvider)
               .submit(email, language);
-          if (mounted) setState(() => _resetRequested = true);
         case AuthMode.newPassword:
           await ref
               .read(activeSupabaseAuthProvider)!
@@ -344,7 +342,7 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
     final s = context.strings;
     final recovering = widget.mode == AuthMode.newPassword;
     final needsConfirmation = widget.mode == AuthMode.register || recovering;
-    final authFlow = ref.watch(supabaseAuthFlowProvider);
+    final minimum = SupabaseAuthRepository.recoveryPasswordMinLength;
     final legal = _isRegistration ? ref.watch(registrationLegalProvider) : null;
     final requiresAgreement =
         legal != null && legal.asData?.value.required != false;
@@ -353,13 +351,14 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
     final title = switch (widget.mode) {
       AuthMode.login => s.login,
       AuthMode.register => s.register,
-      AuthMode.reset => s.resetPassword,
+      AuthMode.reset => s.forgotPassword,
       AuthMode.newPassword => s.authNewPassword,
     };
     final subtitle = switch (widget.mode) {
       AuthMode.login => s.authLoginSubtitle,
       AuthMode.register => s.authRegisterSubtitle,
-      AuthMode.reset || AuthMode.newPassword => null,
+      AuthMode.reset => s.recoveryRequestHelp,
+      AuthMode.newPassword => null,
     };
     // Same family as the welcome page: a short photo header that fades into
     // the page, the logo and the title, then the form directly on the page.
@@ -408,7 +407,7 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                     if (widget.mode != AuthMode.reset) ...[
                       const SizedBox(height: 12),
                       AppTextField(
-                        label: s.password,
+                        label: recovering ? s.authNewPassword : s.password,
                         controller: _password,
                         enabled: !_busy,
                         obscure: !_showPassword,
@@ -418,8 +417,11 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                         ),
                         validator: (value) => (value?.isEmpty ?? true)
                             ? requiredText(context, null)
-                            : needsConfirmation && value!.length < 8
-                            ? s.shortPassword
+                            : needsConfirmation &&
+                                  value!.length < (recovering ? minimum : 8)
+                            ? (recovering
+                                  ? s.recoveryPasswordMinimum(minimum)
+                                  : s.shortPassword)
                             : null,
                       ),
                     ],
@@ -443,6 +445,8 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                                 : null),
                       ),
                     ],
+                    if (recovering)
+                      _AuthMessage(s.recoveryPasswordMinimum(minimum)),
                     const SizedBox(height: 16),
                     if (widget.mode == AuthMode.register && !requiresAgreement)
                       Wrap(
@@ -489,7 +493,11 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                         _AuthMessage(notice, isError: true),
                     ],
                     AppButton(
-                      title,
+                      switch (widget.mode) {
+                        AuthMode.reset => s.recoverySendCode,
+                        AuthMode.newPassword => s.resetPassword,
+                        _ => title,
+                      },
                       onPressed:
                           _busy ||
                               (requiresAgreement &&
@@ -507,18 +515,10 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                     if (_busy) const AppLoadingIndicator(),
                     if (_error != null)
                       _AuthMessage(_authError(s, _error!), isError: true),
-                    if (widget.mode == AuthMode.login &&
-                        authFlow.stage == AuthLinkStage.passwordChanged)
-                      _AuthMessage(s.authPasswordUpdated),
                     if (recovering)
                       TextButton(
                         onPressed: _busy ? null : _cancelRecovery,
                         child: Text(s.cancel),
-                      ),
-                    if (_resetRequested)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(s.resetSent, textAlign: TextAlign.center),
                       ),
                     if (widget.mode == AuthMode.reset)
                       TextButton(
@@ -571,6 +571,312 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+}
+
+class RecoveryCodeScreen extends ConsumerStatefulWidget {
+  const RecoveryCodeScreen({super.key});
+
+  @override
+  ConsumerState<RecoveryCodeScreen> createState() => _RecoveryCodeScreenState();
+}
+
+class _RecoveryCodeScreenState extends ConsumerState<RecoveryCodeScreen> {
+  final _form = GlobalKey<FormState>();
+  final _code = TextEditingController();
+  late final Timer _timer;
+  bool _busy = false;
+  String Function(AppLocalizations)? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    _code.dispose();
+    super.dispose();
+  }
+
+  String _maskedEmail(String email) {
+    final at = email.lastIndexOf('@');
+    return at > 0
+        ? '${email.characters.first}***${email.substring(at)}'
+        : '***';
+  }
+
+  Future<void> _perform(
+    Future<void> Function() action, {
+    bool verify = false,
+  }) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = (s) =>
+              verify &&
+                  error is AuthException &&
+                  (error.code == 'otp_expired' ||
+                      error.code == 'otp_disabled' ||
+                      error.code == 'invalid_credentials')
+              ? s.recoveryCodeRejected
+              : _authError(s, error);
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    final address = ref.watch(supabaseAuthFlowProvider).pendingEmail;
+    final repository = ref.watch(activeSupabaseAuthProvider);
+    if (address == null || repository == null) return const SplashScreen();
+    final seconds = repository.recoveryResendSeconds;
+
+    void changeEmail() {
+      repository.abandonRecoveryCode();
+      context.go('/forgot-password');
+    }
+
+    void verify() {
+      if (_busy || !_form.currentState!.validate()) return;
+      FocusScope.of(context).unfocus();
+      unawaited(
+        _perform(() => repository.verifyRecoveryCode(_code.text), verify: true),
+      );
+    }
+
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        body: SingleChildScrollView(
+          padding: EdgeInsets.only(
+            bottom: 24 + MediaQuery.paddingOf(context).bottom,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _AuthHero(title: s.recoveryVerifyHeading),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Form(
+                  key: _form,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _AuthMessage(s.recoveryCodeSent(_maskedEmail(address))),
+                      const SizedBox(height: 16),
+                      _RecoveryDigits(
+                        controller: _code,
+                        enabled: !_busy,
+                        onVerify: verify,
+                      ),
+                      const SizedBox(height: 16),
+                      AppButton(
+                        s.recoveryVerifyCode,
+                        onPressed: _busy ? null : verify,
+                      ),
+                      TextButton(
+                        onPressed: _busy || seconds > 0
+                            ? null
+                            : () => _perform(() async {
+                                await repository.resetPassword(
+                                  address,
+                                  context.languageCode,
+                                );
+                                if (mounted) _code.clear();
+                              }),
+                        child: Text(
+                          seconds > 0
+                              ? s.authResendWait(seconds)
+                              : s.recoveryResendCode,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _busy ? null : changeEmail,
+                        child: Text(s.recoveryChangeEmail),
+                      ),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () {
+                                repository.abandonRecoveryCode();
+                                context.go('/login');
+                              },
+                        child: Text(s.cancel),
+                      ),
+                      if (_busy) const AppLoadingIndicator(),
+                      if (_error case final error?)
+                        _AuthMessage(error(s), isError: true),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RecoveryDigits extends StatefulWidget {
+  const _RecoveryDigits({
+    required this.controller,
+    required this.enabled,
+    required this.onVerify,
+  });
+
+  final TextEditingController controller;
+  final bool enabled;
+  final VoidCallback onVerify;
+
+  @override
+  State<_RecoveryDigits> createState() => _RecoveryDigitsState();
+}
+
+class _RecoveryDigitsState extends State<_RecoveryDigits> {
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    const digitCount = 8;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(s.recoveryCodeLabel, style: AppTypography.body(14)),
+        const SizedBox(height: 8),
+        Stack(
+          children: [
+            // The boxes share one native editing buffer so Android backspace,
+            // cursor movement, autofill and the paste menu work across digits.
+            IgnorePointer(
+              child: ExcludeSemantics(
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([widget.controller, _focus]),
+                  builder: (_, _) {
+                    final code = widget.controller.text;
+                    final caret = widget.controller.selection.extentOffset
+                        .clamp(0, digitCount - 1);
+                    return Row(
+                      children: [
+                        for (var index = 0; index < digitCount; index++) ...[
+                          if (index > 0) const SizedBox(width: 6),
+                          Expanded(
+                            child: Container(
+                              key: ValueKey('recovery-digit-$index'),
+                              height: 52,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: AppColors.paper,
+                                border: Border.all(
+                                  color: _focus.hasFocus && caret == index
+                                      ? AppColors.navy
+                                      : AppColors.gold,
+                                ),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                index < code.length ? code[index] : '',
+                                style: AppTypography.heading(23),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+            TextFormField(
+              controller: widget.controller,
+              focusNode: _focus,
+              enabled: widget.enabled,
+              autofocus: true,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              textAlign: TextAlign.center,
+              showCursor: false,
+              style: const TextStyle(color: Colors.transparent, fontSize: 23),
+              decoration: const InputDecoration(
+                constraints: BoxConstraints(minHeight: 52),
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(digitCount),
+              ],
+              validator: (value) =>
+                  value?.length == digitCount ? null : s.recoveryCodeLength,
+              onFieldSubmitted: (_) => widget.onVerify(),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class RecoverySuccessScreen extends ConsumerWidget {
+  const RecoverySuccessScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = context.strings;
+    void signIn() {
+      ref.read(activeSupabaseAuthProvider)?.dismissRecoverySuccess();
+      context.go('/login');
+    }
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) signIn();
+      },
+      child: Scaffold(
+        body: AppPage(
+          children: [
+            _AuthHero(title: s.recoverySuccessTitle),
+            const Icon(
+              Icons.check_circle_outline,
+              color: AppColors.success,
+              size: 56,
+            ),
+            const SizedBox(height: 16),
+            _AuthMessage(s.authPasswordUpdated),
+            const SizedBox(height: 24),
+            AppButton(s.recoveryBackToSignIn, onPressed: signIn),
+          ],
+        ),
+      ),
+    );
   }
 }
 

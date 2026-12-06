@@ -354,6 +354,10 @@ void main() {
     await tester.tap(find.text('New Event'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'Dinner out');
+    final allDay = find.text('ALL DAY');
+    await tester.ensureVisible(allDay);
+    await tester.tap(allDay);
+    await tester.pumpAndSettle();
     final save = find.text('SAVE CHANGES');
     await tester.ensureVisible(save);
     await tester.tap(save);
@@ -798,7 +802,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'Send a secure password reset link to your verified email address?',
+          'Send a password reset code to your verified email? You\u2019ll be signed out to continue.',
         ),
         findsOneWidget,
       );
@@ -1072,44 +1076,249 @@ void main() {
     expect(setup.storage.saved, isNotNull);
   });
 
-  test(
-    'Recovery requires a PKCE exchange, then updates password and signs out',
-    () async {
+  testWidgets(
+    'Recovery routes stay gated until verification and return to sign in',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 950));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       var updates = 0;
       final setup = fixture((request) async {
-        if (request.url.path.endsWith('/recover')) {
-          expect(
-            request.url.queryParameters['redirect_to'],
-            '$authCallbackOrigin/recovery',
-          );
-          return _json({});
+        switch (request.url.pathSegments.last) {
+          case 'recover':
+          case 'logout':
+            return _json({});
+          case 'verify':
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            expect(body['token'], '12345678');
+            expect(body['type'], 'recovery');
+            return _json(_session());
+          case 'user':
+            updates++;
+            return _json(_user);
+          default:
+            fail('Unexpected request');
         }
-        if (request.url.path.endsWith('/user')) {
-          updates++;
-          expect(
-            (jsonDecode(request.body) as Map)['password'],
-            'new-fixture-password',
-          );
-          return _json(_user);
-        }
-        if (request.url.path.endsWith('/logout')) return _json({});
-        return _json(_session());
       });
-      await expectLater(
-        setup.repository.updateRecoveredPassword('new-fixture-password'),
-        throwsA(isA<AuthSessionMissingException>()),
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(setup.repository),
+            activeSupabaseAuthProvider.overrideWithValue(setup.repository),
+          ],
+          child: const SmartCoupleApp(),
+        ),
       );
-      await setup.repository.resetPassword('camille@example.test', 'fr');
-      await setup.repository.handleCallback(
-        Uri.parse('$authCallbackOrigin/recovery?code=fixture'),
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(AuthFormScreen));
+      final s = AppLocalizations.of(context);
+      final router = ProviderScope.containerOf(context).read(appRouterProvider);
+      router.go('/new-password');
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/login');
+      router.go('/forgot-password');
+      await tester.pumpAndSettle();
+      final send = find.widgetWithText(
+        AppButton,
+        s.recoverySendCode.toUpperCase(),
       );
-      expect(setup.repository.flow.value.stage, AuthLinkStage.recovery);
-      expect(setup.storage.pausePersistence, isTrue);
-      expect(setup.storage.saved, isNull);
-      await setup.repository.updateRecoveredPassword('new-fixture-password');
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/forgot-password');
+      await tester.enterText(
+        find.byType(TextFormField),
+        'camille@example.test',
+      );
+      await tester.tap(
+        find.widgetWithText(AppButton, s.recoverySendCode.toUpperCase()),
+      );
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/recovery-code');
+      expect(
+        find.text(s.recoveryCodeSent('c***@example.test')),
+        findsOneWidget,
+      );
+      router.go('/new-password');
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/recovery-code');
+
+      for (var index = 0; index < 8; index++) {
+        expect(find.byKey(ValueKey('recovery-digit-$index')), findsOneWidget);
+      }
+      final verify = find.widgetWithText(
+        AppButton,
+        s.recoveryVerifyCode.toUpperCase(),
+      );
+      await tester.tap(verify);
+      await tester.pumpAndSettle();
+      expect(find.text(s.recoveryCodeLength), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), '1234 5678');
+      await tester.tap(verify);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/new-password');
+      router.go('/');
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/new-password');
+      expect(find.byType(HouseholdHome), findsNothing);
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.first, 'new-fixture-password');
+      await tester.enterText(fields.last, 'different-fixture-password');
+      final reset = find.widgetWithText(
+        AppButton,
+        s.resetPassword.toUpperCase(),
+      );
+      await tester.ensureVisible(reset);
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+      expect(find.text(s.passwordMismatch), findsOneWidget);
+      expect(updates, 0);
+      await tester.enterText(fields.last, 'new-fixture-password');
+      await tester.ensureVisible(reset);
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/recovery-success');
+      expect(find.text(s.authPasswordUpdated), findsOneWidget);
+      await tester.tap(find.text(s.recoveryBackToSignIn.toUpperCase()));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/login');
       expect(updates, 1);
+      router.go('/forgot-password');
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField),
+        'camille@example.test',
+      );
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/recovery-code');
+      await tester.tap(find.widgetWithText(TextButton, s.cancel));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/login');
       expect(setup.auth.currentSession, isNull);
-      expect(setup.repository.flow.value.stage, AuthLinkStage.passwordChanged);
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  test('Only a verified recovery OTP unlocks the password update', () async {
+    var requests = 0;
+    var updates = 0;
+    var codeUsed = false;
+    final setup = fixture((request) async {
+      final endpoint = request.url.pathSegments.last;
+      final body = request.body.isEmpty
+          ? const <String, dynamic>{}
+          : jsonDecode(request.body) as Map<String, dynamic>;
+      switch (endpoint) {
+        case 'recover':
+          requests++;
+          expect(
+            request.url.queryParameters.containsKey('redirect_to'),
+            isFalse,
+          );
+          expect(body['email'], 'camille@example.test');
+          return _json({});
+        case 'verify':
+          expect(body['type'], 'recovery');
+          expect(body['email'], 'camille@example.test');
+          if (body['token'] != '12345678' || codeUsed) {
+            return _json({
+              'code': 'otp_expired',
+              'msg': 'Token has expired or is invalid',
+            }, 403);
+          }
+          codeUsed = true;
+          return _json(_session());
+        case 'user':
+          updates++;
+          expect(body['password'], 'new-fixture-password');
+          return _json(_user);
+        case 'logout':
+          return _json({});
+        default:
+          fail('Unexpected endpoint: $endpoint');
+      }
+    });
+    final repo = setup.repository;
+    final visibleSessions = <AuthSession?>[];
+    final subscription = repo.watchSession().listen(visibleSessions.add);
+    addTearDown(subscription.cancel);
+    await expectLater(
+      repo.updateRecoveredPassword('new-fixture-password'),
+      throwsA(isA<AuthSessionMissingException>()),
+    );
+    await repo.resetPassword(' Camille@Example.Test ', 'fr');
+    expect(repo.flow.value.stage, AuthLinkStage.recoveryCode);
+    expect(repo.recoveryResendSeconds, greaterThan(0));
+    await expectLater(
+      repo.resetPassword('camille@example.test', 'fr'),
+      throwsA(
+        isA<AuthException>().having((e) => e.statusCode, 'status', '429'),
+      ),
+    );
+    expect(requests, 1);
+    await repo.handleCallback(
+      Uri.parse('$authCallbackOrigin/recovery?code=fixture'),
+    );
+    expect(repo.flow.value.stage, AuthLinkStage.recoveryCode);
+    for (final invalidCode in ['00000000', '11111111']) {
+      await expectLater(
+        repo.verifyRecoveryCode(invalidCode),
+        throwsA(
+          isA<AuthException>().having((e) => e.code, 'code', 'otp_expired'),
+        ),
+      );
+      expect(repo.flow.value.stage, AuthLinkStage.recoveryCode);
+      expect(setup.auth.currentSession, isNull);
+    }
+    await repo.verifyRecoveryCode('12345678');
+    expect(repo.flow.value.stage, AuthLinkStage.recovery);
+    expect(setup.storage.pausePersistence, isTrue);
+    expect(setup.storage.saved, isNull);
+    expect(visibleSessions.whereType<AuthSession>(), isEmpty);
+    await repo.updateRecoveredPassword('new-fixture-password');
+    expect(updates, 1);
+    expect(setup.auth.currentSession, isNull);
+    expect(repo.flow.value.stage, AuthLinkStage.passwordChanged);
+    expect(setup.storage.pausePersistence, isFalse);
+
+    await repo.resetPassword('camille@example.test', 'fr');
+    await expectLater(
+      repo.verifyRecoveryCode('12345678'),
+      throwsA(
+        isA<AuthException>().having((e) => e.code, 'code', 'otp_expired'),
+      ),
+    );
+    expect(repo.flow.value.stage, AuthLinkStage.recoveryCode);
+    expect(visibleSessions.whereType<AuthSession>(), isEmpty);
+  });
+
+  test('A pending recovery email request cannot be duplicated', () async {
+    final response = Completer<http.Response>();
+    var requests = 0;
+    final setup = fixture((_) {
+      requests++;
+      return response.future;
+    });
+    final first = setup.repository.resetPassword('camille@example.test', 'fr');
+    await expectLater(
+      setup.repository.resetPassword('camille@example.test', 'fr'),
+      throwsStateError,
+    );
+    response.complete(_json({}));
+    await first;
+    expect(requests, 1);
+    expect(setup.repository.recoveryResendSeconds, greaterThan(0));
+  });
+
+  test('Unknown recovery addresses receive the same code prompt', () async {
+    final setup = fixture(
+      (request) async =>
+          _json({'code': 'user_not_found', 'msg': 'Unknown account'}, 404),
+    );
+    await setup.repository.resetPassword('unknown@example.test', 'en');
+    expect(setup.repository.flow.value.stage, AuthLinkStage.recoveryCode);
+    setup.repository.abandonRecoveryCode();
+    expect(setup.repository.flow.value.stage, AuthLinkStage.idle);
+    expect(setup.repository.flow.value.pendingEmail, isNull);
+  });
 }

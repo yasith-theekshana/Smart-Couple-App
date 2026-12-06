@@ -233,4 +233,4 @@ Not verified:
 | Android | Debug APK built and installed. Fresh run with Impeller disabled reached signed-in Home. An earlier session stalled and the device connection went offline during the later module walk-through. |
 | Release and live workflows | Fresh-inbox email flows, paired production writes, WebSocket delivery, Play signing, a physical-device smoke test and production account deletion were outside verified coverage. |
 
-See [FULL_PROJECT_AUDIT.md](FULL_PROJECT_AUDIT.md#system-audit-refresh--2026-12-02-slst) for release findings and follow-up.
+See [FULL_PROJECT_AUDIT.md](PROJECT_REFERENCE.md#reference-full-project-audit) for release findings and follow-up.

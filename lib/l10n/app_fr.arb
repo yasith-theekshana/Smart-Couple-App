@@ -1,4 +1,25 @@
 {
+  "@recoveryPasswordMinimum": {"placeholders":{"minimum":{"type":"int"}}},
+  "recoveryPasswordMinimum": "Utilisez au moins {minimum} caractères.",
+  "recoveryBackToSignIn": "Retour à la connexion",
+  "recoverySuccessTitle": "Mot de passe réinitialisé avec succès",
+  "recoverySendCode": "Envoyer le code de vérification",
+  "recoveryRequestHelp": "Saisissez votre adresse e-mail pour recevoir un code de vérification.",
+  "recoveryVerifyHeading": "Vérifier votre identité",
+  "recoveryCodeSent": "Consultez votre boîte de réception. Si un compte existe, le code sera envoyé à {email}.",
+  "recoveryCodeLabel": "Code de vérification",
+  "recoveryCodeLength": "Saisissez les huit chiffres.",
+  "recoveryVerifyCode": "Vérifier le code",
+  "recoveryResendCode": "Renvoyer le code",
+  "recoveryChangeEmail": "Modifier l’adresse e-mail",
+  "recoveryCodeRejected": "Ce code est incorrect, expiré ou déjà utilisé. Réessayez ou demandez un nouveau code.",
+  "@recoveryCodeSent": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "legalAgreementLead": "J’ai lu la ",
   "legalPrivacyLink": "Politique de confidentialité",
   "legalAgreementJoin": " et j’accepte les ",
@@ -45,8 +66,8 @@
   "workspaceLeaveWarning": "Vous perdrez l’accès à cet espace. Les données partagées y restent. Si vous en êtes propriétaire, votre partenaire le devient. L’espace est archivé lorsque son dernier membre le quitte.",
   "workspaceLeaveFailed": "Impossible de quitter l’espace. Réessayez.",
   "accountChangePassword": "Changer le mot de passe",
-  "accountRecoveryConfirm": "Envoyer un lien sécurisé de réinitialisation à votre adresse courriel vérifiée ?",
-  "accountRecoverySent": "Consultez votre courriel pour ouvrir le lien de réinitialisation.",
+  "accountRecoveryConfirm": "Envoyer un code de réinitialisation à votre adresse vérifiée ? Vous serez déconnecté pour continuer.",
+  "accountRecoverySent": "Si un compte existe, un code de vérification sera envoyé.",
   "accountRecoveryFailed": "Impossible de demander la réinitialisation. Réessayez plus tard.",
   "accountLinkFailed": "Impossible d’ouvrir ce lien.",
   "accountPrivacy": "Politique de confidentialité",
@@ -200,7 +221,6 @@
   "register": "Inscription",
   "forgotPassword": "Mot de passe oublié ?",
   "resetPassword": "Réinitialiser le mot de passe",
-  "resetSent": "Si un compte existe pour cette adresse, vous recevrez un lien de réinitialisation du mot de passe.",
   "verifyEmail": "Vérifier le courriel",
   "verifyHelp": "Ouvrez le lien de vérification dans votre boîte de réception, puis revenez ici pour continuer.",
   "signOut": "Se déconnecter",

@@ -48,14 +48,19 @@ GoRouter createAppRouter(Ref ref) {
       final flow = ref.read(supabaseAuthFlowProvider);
       final destination = switch (flow.stage) {
         AuthLinkStage.processing => '/splash',
+        AuthLinkStage.recoveryCode ||
+        AuthLinkStage.recoveryVerifying => '/recovery-code',
         AuthLinkStage.recovery => '/new-password',
         AuthLinkStage.invalid => '/auth-link-error',
-        AuthLinkStage.passwordChanged || AuthLinkStage.idle => null,
+        AuthLinkStage.passwordChanged => '/recovery-success',
+        AuthLinkStage.idle => null,
       };
       if (destination != null) {
         return path == destination ? null : destination;
       }
-      if (flow.pendingEmail != null && session.asData?.value == null) {
+      if (flow.stage == AuthLinkStage.idle &&
+          flow.pendingEmail != null &&
+          session.asData?.value == null) {
         return path == '/verify' || path == '/language' ? null : '/verify';
       }
       if (session.isLoading && !session.hasValue) {
@@ -156,6 +161,8 @@ GoRouter createAppRouter(Ref ref) {
         ('/workspace/join', const PartnerInvitationScreen(outgoing: false)),
         if (relationshipArticlesEnabled)
           ('/articles', const PublishedArticleLibrary()),
+        ('/recovery-code', const RecoveryCodeScreen()),
+        ('/recovery-success', const RecoverySuccessScreen()),
         ('/new-password', const AuthFormScreen(AuthMode.newPassword)),
         ('/auth-link-error', const AuthLinkErrorScreen()),
         ('/language', const LanguageScreen()),
