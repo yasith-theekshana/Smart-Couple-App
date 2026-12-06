@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +35,9 @@ import 'package:smart_couple/features/household/household_home.dart';
 import 'package:smart_couple/features/household/household_data.dart';
 import 'package:smart_couple/features/household/household_screen.dart';
 import 'package:smart_couple/core/widgets/design_system.dart';
+import 'package:smart_couple/core/services/locale_provider.dart';
+import 'package:smart_couple/features/profile/presentation/account_screens.dart';
+import 'package:smart_couple/features/profile/presentation/account_removal.dart';
 import 'package:smart_couple/features/profile/application/supabase_profile_providers.dart';
 import 'package:smart_couple/features/profile/data/supabase_profile_repository.dart';
 import 'package:smart_couple/features/profile/data/user_profile.dart';
@@ -48,6 +52,19 @@ final _user = <String, Object>{
   'email_confirmed_at': '2026-01-01T00:00:00Z',
   'user_metadata': {'display_name': 'Camille'},
 };
+
+RegistrationLegal _publishedRegistrationLegal() {
+  LegalDocument document(String id) => LegalDocument(
+    id: id,
+    version: '1',
+    effectiveOn: DateTime(2026, 12, 2),
+    titleFr: id,
+    contentFr: id,
+    titleEn: id,
+    contentEn: id,
+  );
+  return RegistrationLegal(document('privacy'), document('terms'));
+}
 
 Map<String, Object> _session({bool expired = false}) {
   final seconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -614,6 +631,9 @@ void main() {
               _TestInvitations(workspaces),
             ),
             incomingInvitationsProvider.overrideWith((ref) => const []),
+            registrationLegalProvider.overrideWith(
+              (ref) async => _publishedRegistrationLegal(),
+            ),
           ],
           child: const SmartCoupleApp(),
         ),
@@ -632,10 +652,45 @@ void main() {
         'fr',
       );
 
+      Future<void> openPicker() async {
+        final s = AppLocalizations.of(
+          tester.element(find.byType(AuthFormScreen)),
+        );
+        final pill = find.text(s.language);
+        await tester.ensureVisible(pill);
+        await tester.tap(pill);
+        await tester.pumpAndSettle();
+        expect(router.state.uri.path, '/language');
+        expect(tester.testTextInput.isVisible, isFalse);
+      }
+
+      Future<void> selectLanguage(String code, String label) async {
+        final choice = find.text(label);
+        await tester.tap(choice);
+        await tester.pumpAndSettle();
+        expect(
+          Localizations.localeOf(tester.element(choice)).languageCode,
+          code,
+        );
+      }
+
+      Future<void> returnToForm(String path) async {
+        final s = AppLocalizations.of(
+          tester.element(find.byType(LanguageScreen)),
+        );
+        await tester.tap(find.byTooltip(s.back));
+        await tester.pumpAndSettle();
+        expect(router.state.uri.path, path);
+      }
+
       final signInEmail = find.byType(TextFormField).first;
+      final signInPassword = find.byType(TextFormField).last;
       await tester.enterText(signInEmail, 'camille@example.test');
-      await tester.tap(find.text('ENGLISH (EN)'));
-      await tester.pumpAndSettle();
+      await tester.enterText(signInPassword, 'fixture-password');
+      expect(tester.testTextInput.isVisible, isTrue);
+      await openPicker();
+      await selectLanguage('en', 'ENGLISH (EN)');
+      await returnToForm('/login');
       expect(
         Localizations.localeOf(tester.element(find.byType(AuthFormScreen)))
             .languageCode,
@@ -645,14 +700,45 @@ void main() {
         tester.widget<TextFormField>(signInEmail).controller!.text,
         'camille@example.test',
       );
-      await tester.tap(find.text('FRAN\u00c7AIS (FR)'));
-      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextFormField>(signInPassword).controller!.text,
+        'fixture-password',
+      );
+      await openPicker();
+      await selectLanguage('fr', 'FRAN\u00c7AIS (FR)');
+      await returnToForm('/login');
 
       router.go('/register');
       await tester.pumpAndSettle();
       final registration = find.byType(AuthFormScreen);
-      await tester.tap(find.text('ENGLISH (EN)'));
+      final registrationFields = find.byType(TextFormField);
+      const draft = [
+        'Camille',
+        'camille@example.test',
+        'fixture-password',
+        'fixture-password',
+      ];
+      for (final (index, value) in draft.indexed) {
+        await tester.enterText(registrationFields.at(index), value);
+      }
+      final checkbox = find.byType(Checkbox);
+      await tester.ensureVisible(checkbox);
+      await tester.tap(checkbox);
       await tester.pumpAndSettle();
+      expect(tester.widget<Checkbox>(checkbox).value, isTrue);
+      await openPicker();
+      await returnToForm('/register');
+      expect(tester.widget<Checkbox>(checkbox).value, isTrue);
+      await openPicker();
+      await selectLanguage('en', 'ENGLISH (EN)');
+      await returnToForm('/register');
+      expect(tester.widget<Checkbox>(checkbox).value, isFalse);
+      expect(
+        tester
+            .widgetList<TextFormField>(registrationFields)
+            .map((field) => field.controller!.text),
+        orderedEquals(draft),
+      );
       expect(router.state.uri.path, '/register');
       expect(
         Localizations.localeOf(tester.element(registration)).languageCode,
@@ -1102,8 +1188,11 @@ void main() {
             return _json({});
           case 'verify':
             final body = jsonDecode(request.body) as Map<String, dynamic>;
-            expect(body['token'], '12345678');
             expect(body['type'], 'recovery');
+            if (body['token'] == '00000000') {
+              return _json({'code': 'otp_expired', 'msg': 'Invalid code'}, 403);
+            }
+            expect(body['token'], '12345678');
             return _json(_session());
           case 'user':
             updates++;
@@ -1157,6 +1246,31 @@ void main() {
       for (var index = 0; index < 8; index++) {
         expect(find.byKey(ValueKey('recovery-digit-$index')), findsOneWidget);
       }
+      final code = find.byType(TextFormField);
+      final editor = tester.widget<EditableText>(find.byType(EditableText));
+      expect(editor.keyboardType, TextInputType.number);
+      expect(editor.focusNode.hasFocus, isTrue);
+      Color? borderAt(int index) {
+        final box = tester.widget<Container>(
+          find.byKey(ValueKey('recovery-digit-$index')),
+        );
+        return ((box.decoration as BoxDecoration).border! as Border).top.color;
+      }
+
+      final activeColor = borderAt(0);
+      await tester.enterText(code, '1');
+      await tester.pump();
+      expect(borderAt(1), activeColor);
+      expect(borderAt(0), isNot(activeColor));
+      tester.testTextInput.updateEditingValue(TextEditingValue.empty);
+      await tester.pump();
+      expect(editor.controller.text, isEmpty);
+      expect(borderAt(0), activeColor);
+      final resend = find.widgetWithText(
+        TextButton,
+        s.authResendWait(setup.repository.recoveryResendSeconds),
+      );
+      expect(tester.widget<TextButton>(resend).onPressed, isNull);
       final verify = find.widgetWithText(
         AppButton,
         s.recoveryVerifyCode.toUpperCase(),
@@ -1164,7 +1278,13 @@ void main() {
       await tester.tap(verify);
       await tester.pumpAndSettle();
       expect(find.text(s.recoveryCodeLength), findsOneWidget);
-      await tester.enterText(find.byType(TextFormField), '1234 5678');
+      await tester.enterText(code, '00000000');
+      await tester.tap(verify);
+      await tester.pumpAndSettle();
+      expect(find.text(s.recoveryCodeRejected), findsOneWidget);
+      expect(router.state.uri.path, '/recovery-code');
+      await tester.enterText(code, '1234 5678');
+      expect(editor.controller.text, '12345678');
       await tester.tap(verify);
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/new-password');
@@ -1180,6 +1300,22 @@ void main() {
         AppButton,
         s.resetPassword.toUpperCase(),
       );
+      await tester.enterText(fields.first, 'short');
+      await tester.enterText(fields.last, 'short');
+      await tester.ensureVisible(reset);
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          s.recoveryPasswordMinimum(
+            SupabaseAuthRepository.recoveryPasswordMinLength,
+          ),
+        ),
+        findsWidgets,
+      );
+      expect(updates, 0);
+      await tester.enterText(fields.first, 'new-fixture-password');
+      await tester.enterText(fields.last, 'different-fixture-password');
       await tester.ensureVisible(reset);
       await tester.tap(reset);
       await tester.pumpAndSettle();
@@ -1211,6 +1347,163 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  for (final width in [320.0, 330.0, 360.0, 390.0, 430.0]) {
+    for (final language in ['fr', 'en']) {
+      testWidgets('Auth layout at ${width.toInt()} px in $language', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 640);
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final setup = fixture(
+          (request) async => switch (request.url.pathSegments.last) {
+            'recover' || 'logout' => _json({}),
+            'verify' => _json(_session()),
+            'user' => _json(_user),
+            _ => fail('Unexpected request'),
+          },
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authRepositoryProvider.overrideWithValue(setup.repository),
+              activeSupabaseAuthProvider.overrideWithValue(setup.repository),
+              registrationLegalProvider.overrideWith(
+                (ref) async => _publishedRegistrationLegal(),
+              ),
+            ],
+            child: const SmartCoupleApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(SmartCoupleApp)),
+        );
+        container.read(localeProvider.notifier).select(Locale(language));
+        final router = container.read(appRouterProvider);
+        await tester.pumpAndSettle();
+        final localized = AppLocalizations.of(
+          tester.element(find.byType(AuthFormScreen)),
+        );
+        expect(localized.localeName, language);
+
+        Finder button(String label) =>
+            find.widgetWithText(AppButton, label.toUpperCase());
+
+        Future<void> check(
+          String path,
+          List<Finder> targets, {
+          (Finder, String)? validation,
+        }) async {
+          if (router.state.uri.path != path) router.go(path);
+          await tester.pumpAndSettle();
+          expect(router.state.uri.path, path);
+          for (final scale in [1.0, 2.0]) {
+            tester.platformDispatcher.textScaleFactorTestValue = scale;
+            for (final inset in [0.0, 270.0]) {
+              tester.view.viewInsets = FakeViewPadding(bottom: inset);
+              await tester.pumpAndSettle();
+              final description = '$path, $scale text scale, $inset inset';
+              expect(tester.takeException(), isNull, reason: description);
+              for (final target in targets) {
+                if (target.evaluate().isEmpty) {
+                  await tester.scrollUntilVisible(target, 100);
+                }
+                expect(target, findsOneWidget, reason: description);
+                await tester.ensureVisible(target);
+                await tester.pumpAndSettle();
+                expect(
+                  target.hitTestable(),
+                  findsOneWidget,
+                  reason: description,
+                );
+                expect(tester.takeException(), isNull, reason: description);
+              }
+            }
+          }
+          if (validation case (final submit, final error)) {
+            if (path == '/forgot-password') {
+              await tester.enterText(find.byType(TextFormField), 'invalid');
+            }
+            await tester.ensureVisible(submit);
+            await tester.tap(submit);
+            await tester.pumpAndSettle();
+            final message = find.text(error);
+            expect(message, findsOneWidget);
+            await tester.ensureVisible(message);
+            expect(
+              tester.renderObject<RenderParagraph>(message).didExceedMaxLines,
+              isFalse,
+            );
+            expect(tester.takeException(), isNull);
+          }
+          tester.view.resetViewInsets();
+          tester.platformDispatcher.clearTextScaleFactorTestValue();
+          await tester.pumpAndSettle();
+        }
+
+        final fields = find.byType(TextFormField);
+        await check('/welcome', [
+          find.text(localized.language),
+          button(localized.login),
+          button(localized.register),
+        ]);
+        await check('/login', [
+          find.text(localized.language),
+          fields.first,
+          fields.last,
+          button(localized.login),
+        ]);
+        await check('/register', [
+          find.text(localized.language),
+          for (var index = 0; index < 4; index++) fields.at(index),
+          find.byType(Checkbox),
+          button(localized.register),
+        ]);
+        await check('/language', [
+          find.text('ENGLISH (EN)'),
+          find.text('FRAN\u00c7AIS (FR)'),
+        ]);
+        await check(
+          '/forgot-password',
+          [fields, button(localized.recoverySendCode)],
+          validation: (
+            button(localized.recoverySendCode),
+            localized.invalidEmail,
+          ),
+        );
+        await setup.repository.resetPassword('camille@example.test', language);
+        await check(
+          '/recovery-code',
+          [
+            fields,
+            button(localized.recoveryVerifyCode),
+            find.widgetWithText(TextButton, localized.cancel),
+          ],
+          validation: (
+            button(localized.recoveryVerifyCode),
+            localized.recoveryCodeLength,
+          ),
+        );
+        await setup.repository.verifyRecoveryCode('12345678');
+        await check('/new-password', [
+          fields.first,
+          fields.last,
+          button(localized.resetPassword),
+        ]);
+        await setup.repository.updateRecoveredPassword('new-fixture-password');
+        await check('/recovery-success', [
+          find.descendant(
+            of: find.byType(RecoverySuccessScreen),
+            matching: find.byType(AppButton),
+          ),
+        ]);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+  }
 
   test('Only a verified recovery OTP unlocks the password update', () async {
     var requests = 0;
@@ -1321,6 +1614,105 @@ void main() {
     await first;
     expect(requests, 1);
     expect(setup.repository.recoveryResendSeconds, greaterThan(0));
+  });
+
+  test('Interrupted recovery leaves no session for a fresh launch', () async {
+    final setup = fixture(
+      (request) async => switch (request.url.pathSegments.last) {
+        'recover' => _json({}),
+        'verify' => _json(_session()),
+        _ => fail('Unexpected request'),
+      },
+    );
+    setup.storage.saved = jsonEncode(_session());
+    await setup.repository.resetPassword('camille@example.test', 'fr');
+    await setup.repository.verifyRecoveryCode('12345678');
+    final transientSession = setup.auth.currentSession;
+    expect(transientSession, isNotNull);
+    await setup.storage.persistSession(jsonEncode(transientSession));
+    expect(setup.storage.saved, isNull);
+
+    final restarted = fixture((_) async => fail('Unexpected request'));
+    expect(await restarted.repository.watchSession().first, isNull);
+    expect(restarted.repository.flow.value.stage, AuthLinkStage.idle);
+    await expectLater(
+      restarted.repository.updateRecoveredPassword('new-fixture-password'),
+      throwsA(isA<AuthSessionMissingException>()),
+    );
+  });
+
+  testWidgets('Account deletion needs confirmation and signs out locally', (
+    tester,
+  ) async {
+    final passwords = <String>[];
+    final client = SupabaseClient(
+      'https://example.test',
+      'fixture-key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      httpClient: MockClient((request) async {
+        switch (request.url.pathSegments.last) {
+          case 'delete-account':
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            expect(body.keys, ['password']);
+            passwords.add(body['password'] as String);
+            return passwords.length == 1
+                ? _json({'code': 'invalid_password'}, 403)
+                : _json({'code': 'account_deleted'});
+          case 'logout':
+            return _json({});
+          default:
+            fail('Unexpected request');
+        }
+      }),
+    );
+    addTearDown(client.dispose);
+    await client.auth.setInitialSession(jsonEncode(_session()));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [householdClientProvider.overrideWithValue(client)],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: Locale('en'),
+          home: Scaffold(body: AccountRemoval()),
+        ),
+      ),
+    );
+    final trigger = find.descendant(
+      of: find.byType(AccountRemoval),
+      matching: find.byType(TextButton),
+    );
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    final actions = find.descendant(
+      of: dialog,
+      matching: find.byType(TextButton),
+    );
+    await tester.tap(actions.first);
+    await tester.pumpAndSettle();
+    expect(passwords, isEmpty);
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    await tester.tap(actions.last);
+    await tester.pumpAndSettle();
+    expect(passwords, isEmpty);
+    final password = find.byType(TextFormField);
+    for (final value in [
+      'wrong-fixture-password',
+      'correct-fixture-password',
+    ]) {
+      await tester.enterText(password, value);
+      await tester.tap(actions.last);
+      await tester.pumpAndSettle();
+      if (passwords.length == 1) {
+        expect(dialog, findsOneWidget);
+        expect(client.auth.currentSession, isNotNull);
+      }
+    }
+    expect(passwords, ['wrong-fixture-password', 'correct-fixture-password']);
+    expect(dialog, findsNothing);
+    expect(client.auth.currentSession, isNull);
   });
 
   test('Unknown recovery addresses receive the same code prompt', () async {

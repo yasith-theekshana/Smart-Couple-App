@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:smart_couple/app/theme/app_theme.dart';
 import 'package:smart_couple/features/authentication/application/registration_legal.dart';
 import 'package:smart_couple/features/authentication/presentation/auth_screens.dart';
+import 'package:smart_couple/features/profile/presentation/account_screens.dart';
+import 'package:smart_couple/core/services/locale_provider.dart';
 import 'package:smart_couple/l10n/app_localizations.dart';
 
 Future<void> _pump(
@@ -15,6 +18,13 @@ Future<void> _pump(
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
+  final router = GoRouter(
+    routes: [
+      GoRoute(path: '/', builder: (_, _) => home),
+      GoRoute(path: '/language', builder: (_, _) => const LanguageScreen()),
+    ],
+  );
+  addTearDown(router.dispose);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -22,17 +32,19 @@ Future<void> _pump(
           (ref) async => const RegistrationLegal(null, null, required: false),
         ),
       ],
-      child: MaterialApp(
-        theme: AppTheme.light,
-        locale: const Locale('en'),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        home: home,
+      child: Consumer(
+        builder: (context, ref, _) => MaterialApp.router(
+          theme: AppTheme.light,
+          locale: ref.watch(localeProvider) ?? const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          routerConfig: router,
+        ),
       ),
     ),
   );
@@ -81,8 +93,17 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('CREATE ACCOUNT'), findsOneWidget);
       expect(find.text('Already have an account?'), findsOneWidget);
+      await tester.tap(find.text('Language'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LanguageScreen), findsOneWidget);
       expect(find.text('ENGLISH (EN)'), findsOneWidget);
       expect(find.text('FRAN\u00c7AIS (FR)'), findsOneWidget);
+      await tester.tap(find.text('FRAN\u00c7AIS (FR)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Langue'), findsOneWidget);
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      expect(find.text('Langue'), findsOneWidget);
       expect(find.byType(TextFormField), findsNWidgets(4));
       expect(find.byType(Image), findsOneWidget); // Logo only, no photo.
     });

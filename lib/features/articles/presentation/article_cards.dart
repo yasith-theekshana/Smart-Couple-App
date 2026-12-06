@@ -296,43 +296,49 @@ class ArticleTopBar extends StatelessWidget {
       color: AppColors.paper,
       border: Border(bottom: BorderSide(color: AppColors.goldA(0.1))),
     ),
-    child: Row(
-      children: [
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Pressable(
-              onTap: onBack,
-              semanticLabel: backLabel,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const FaIcon(
-                      FontAwesomeIcons.chevronLeft,
-                      size: 12,
-                      color: AppColors.gold,
-                    ),
-                    const SizedBox(width: 8),
-                    AppLabel(backLabel, size: 10),
-                  ],
+    child: LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Pressable(
+                onTap: onBack,
+                semanticLabel: backLabel,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const FaIcon(
+                        FontAwesomeIcons.chevronLeft,
+                        size: 12,
+                        color: AppColors.gold,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(child: AppLabel(backLabel, size: 10)),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        Text(
-          title.toUpperCase(),
-          style: AppTypography.heading(14).copyWith(letterSpacing: 1.4),
-        ),
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: action ?? const SizedBox(width: 40),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.55),
+            child: Text(
+              title.toUpperCase(),
+              textAlign: TextAlign.center,
+              style: AppTypography.heading(14).copyWith(letterSpacing: 1.4),
+            ),
           ),
-        ),
-      ],
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: action ?? const SizedBox(width: 40),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }

@@ -584,6 +584,7 @@ class AppTextField extends StatelessWidget {
       TextFormField(
         controller: controller,
         validator: validator,
+        errorBuilder: (_, error) => Text(error, overflow: TextOverflow.visible),
         keyboardType: keyboard,
         obscureText: obscure,
         maxLines: lines,

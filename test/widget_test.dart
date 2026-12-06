@@ -275,21 +275,27 @@ void main() {
             .read(supabaseProfileProvider.notifier)
             .save(state, state.username, language);
         await tester.pumpAndSettle();
-        for (final path in [
-          '/',
-          '/finance',
-          '/shopping',
-          '/calendar',
-          '/tasks',
-          '/workspace',
-          '/workspace/settings',
-          '/account/profile',
-        ]) {
-          await go(tester, container, path);
-          expect(tester.takeException(), isNull, reason: '$language $path');
+        for (final width in [330.0, 390.0]) {
+          await tester.binding.setSurfaceSize(Size(width, 900));
+          for (final path in [
+            '/',
+            '/finance',
+            '/shopping',
+            '/calendar',
+            '/tasks',
+            '/workspace',
+            '/workspace/settings',
+            '/account/profile',
+            '/articles',
+          ]) {
+            await go(tester, container, path);
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: '$language $path at $width px',
+            );
+          }
         }
-        await go(tester, container, '/articles');
-        expect(tester.takeException(), isNull, reason: '$language /articles');
       }
     },
   );

@@ -848,6 +848,8 @@ class _RecoveryDigitsState extends State<_RecoveryDigits> {
               ],
               validator: (value) =>
                   value?.length == digitCount ? null : s.recoveryCodeLength,
+              errorBuilder: (_, error) =>
+                  Text(error, overflow: TextOverflow.visible),
               onFieldSubmitted: (_) => widget.onVerify(),
             ),
           ],
@@ -945,7 +947,7 @@ class _AuthHero extends StatelessWidget {
                         ),
                       ),
               ),
-              if (languageSelector != null) languageSelector!,
+              ?languageSelector,
             ],
           ),
         ),
