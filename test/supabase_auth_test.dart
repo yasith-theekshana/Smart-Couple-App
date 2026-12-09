@@ -1645,26 +1645,28 @@ void main() {
     tester,
   ) async {
     final passwords = <String>[];
-    final client = SupabaseClient(
-      'https://example.test',
-      'fixture-key',
-      authOptions: const AuthClientOptions(autoRefreshToken: false),
-      httpClient: MockClient((request) async {
-        switch (request.url.pathSegments.last) {
-          case 'delete-account':
-            final body = jsonDecode(request.body) as Map<String, dynamic>;
-            expect(body.keys, ['password']);
-            passwords.add(body['password'] as String);
-            return passwords.length == 1
-                ? _json({'code': 'invalid_password'}, 403)
-                : _json({'code': 'account_deleted'});
-          case 'logout':
-            return _json({});
-          default:
-            fail('Unexpected request');
-        }
-      }),
-    );
+    final client = (await tester.runAsync(
+      () async => SupabaseClient(
+        'https://example.test',
+        'fixture-key',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+        httpClient: MockClient((request) async {
+          switch (request.url.pathSegments.last) {
+            case 'delete-account':
+              final body = jsonDecode(request.body) as Map<String, dynamic>;
+              expect(body.keys, ['password']);
+              passwords.add(body['password'] as String);
+              return passwords.length == 1
+                  ? _json({'code': 'invalid_password'}, 403)
+                  : _json({'code': 'account_deleted'});
+            case 'logout':
+              return _json({});
+            default:
+              fail('Unexpected request');
+          }
+        }),
+      ),
+    ))!;
     addTearDown(client.dispose);
     await client.auth.setInitialSession(jsonEncode(_session()));
     await tester.pumpWidget(
@@ -1703,7 +1705,9 @@ void main() {
       'correct-fixture-password',
     ]) {
       await tester.enterText(password, value);
-      await tester.tap(actions.last);
+      final submit = tester.widget<TextButton>(actions.last).onPressed!;
+      // The Supabase Functions client encodes and decodes in a real isolate.
+      await tester.runAsync(submit as Future<void> Function());
       await tester.pumpAndSettle();
       if (passwords.length == 1) {
         expect(dialog, findsOneWidget);

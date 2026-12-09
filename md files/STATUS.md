@@ -4,7 +4,9 @@ Updated 6 December 2026
 
 SmartCouple is an Android-only Flutter application with Supabase for authentication, household data, content, private photos and Realtime. The Android cleanup retires Firebase, the demo routes and assets, and the Flutter web scaffold. See the [cleanup report](PROJECT_REFERENCE.md#reference-project-cleanup-report) for the verification results and file inventory.
 
-The release work still includes legal publication and agreement activation, signed physical-device testing, and archive retention. The dated milestones below preserve the development and deployment history.
+The local authentication audit fixes are complete. Flutter analysis is clean, all 102 tests pass, and the rebuilt Android debug APK cold-launched on the Pixel 7 emulator. See the [final local audit fix report](FINAL_LOCAL_AUDIT_FIX_REPORT.md) for the responsive layout matrix and emulator limitations.
+
+The release work still includes dedicated hosted signup and recovery acceptance, legal publication and agreement activation, signed physical-device testing, and archive retention. The dated milestones below preserve the development and deployment history.
 
 ## Current milestone
 
@@ -981,3 +983,10 @@ Objective: preserve the approved baseline and verify the first workspace currenc
 
 - Create Account and Sign In now show French and English buttons above the form. The form switches language in place. Registration stores the selected language for the new profile, and existing accounts continue to use their saved profile language after sign-in.
 - Flutter analysis and all 90 tests passed. Widget tests confirmed selection on both forms and preserved typed sign-in text. The debug APK installed and launched on Pixel 7.
+
+### 2026-12-06 SLST - Local audit follow-up
+
+- Updated three regressions to exercise the language pill and picker on Sign In and Create Account. Verified French and English switching, form drafts, keyboard dismissal in the picker, and agreement preservation when returning without changing the legal language. Cleared the optional header child lint.
+- Verified all eight authentication screens at 320, 330, 360, 390 and 430 px in both languages, with 1× and 2× text scaling and simulated keyboard insets. Fixed wrapping for long validation messages and the French Articles header overflow at 330 px.
+- Verified eight-digit native OTP with local fixtures, including numeric input, focus progression, deletion, paste, code rejection and reuse, cooldown, cancellation, interrupted recovery, password validation, update and session cleanup. The bilingual `{{ .Token }}` email template already matches the eight-digit implementation. Hosted email and account acceptance remain open.
+- Dependency resolution, static analysis, all 102 Flutter tests, whitespace checks and the debug APK build passed. The APK installed and returned 29 app accessibility nodes after a cold launch on the original Pixel 7 emulator profile. Android system timeouts prevented signed-out navigation in an isolated emulator profile. The full signed-out flow was verified with local Flutter tests. No production records or deployments were changed.
