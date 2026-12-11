@@ -138,7 +138,8 @@ final householdRealtimeProvider = Provider.autoDispose<void>((ref) {
           ..invalidate(supabaseWorkspaceProvider)
           ..invalidate(connectedPartnerNameProvider)
           ..invalidate(workspacePeopleProvider)
-          ..invalidate(outgoingInvitationsProvider);
+          ..invalidate(outgoingInvitationsProvider)
+          ..invalidate(workspaceActivityProvider);
         refreshRecords();
       },
     );
@@ -422,7 +423,9 @@ final workspaceActivityProvider =
         return const {};
       }
       try {
-        return await client.rpc<Map<String, dynamic>>('load_workspace_activity');
+        return await client.rpc<Map<String, dynamic>>(
+          'load_workspace_activity',
+        );
       } on PostgrestException catch (error) {
         if (error.code == 'PGRST202') return const {};
         rethrow;

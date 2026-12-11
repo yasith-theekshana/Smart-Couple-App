@@ -323,6 +323,7 @@
   "invitationCheck": "Check again",
   "workspaceRefresh": "Refresh workspace",
   "invitationPendingStatus": "Pending",
+  "invitePartnerAgain": "Invite again",
   "invitationAcceptedStatus": "Accepted",
   "invitationDeclinedStatus": "Declined",
   "invitationRevokedStatus": "Canceled",

@@ -5,9 +5,11 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../../../app/theme/app_theme.dart';
 import '../../../core/widgets/design_system.dart';
+import '../../household/household_data.dart' show householdRealtimeProvider;
 import '../application/partner_invitation_providers.dart';
 import '../application/supabase_workspace_providers.dart';
 import '../data/partner_invitation_repository.dart';
+import 'workspace_activity.dart' show WorkspaceDepartureNotice;
 
 class PartnerInvitationScreen extends ConsumerStatefulWidget {
   const PartnerInvitationScreen({required this.outgoing, super.key});
@@ -71,13 +73,34 @@ class _PartnerInvitationScreenState
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
+    if (widget.outgoing) ref.watch(householdRealtimeProvider);
     final session = ref.watch(invitationSessionProvider);
     final workspace = ref.watch(supabaseWorkspaceProvider).asData?.value;
     final provider = widget.outgoing
         ? outgoingInvitationsProvider
         : incomingInvitationsProvider;
     final state = ref.watch(provider);
-    final invitations = state.asData?.value;
+    final invitations = state.asData?.value ?? const <PartnerInvitation>[];
+    final invitingWorkspace =
+        widget.outgoing &&
+            session != null &&
+            workspace != null &&
+            workspace.isCreator(session.uid) &&
+            !workspace.hasPartner
+        ? workspace
+        : null;
+    final invitedEmails = {
+      for (final invitation in invitations)
+        if (invitation.status == PartnerInvitationStatus.pending)
+          invitation.email,
+    };
+    final inviteAgainIds = {
+      for (final invitation in invitations)
+        if (invitation.status == PartnerInvitationStatus.accepted &&
+            invitation.email != null &&
+            invitedEmails.add(invitation.email))
+          invitation.id,
+    };
     return Scaffold(
       body: AppPage(
         children: [
@@ -85,12 +108,10 @@ class _PartnerInvitationScreenState
             title: widget.outgoing ? s.invitePartner : s.invitationIncoming,
             onBack: () => context.go('/workspace'),
           ),
+          if (invitingWorkspace != null) const WorkspaceDepartureNotice(),
           if (session == null || state.isLoading) const AppLoadingIndicator(),
           if (session != null &&
-              widget.outgoing &&
-              workspace != null &&
-              workspace.isCreator(session.uid) &&
-              !workspace.hasPartner &&
+              invitingWorkspace != null &&
               state.hasValue &&
               !state.isLoading)
             AppCard(
@@ -127,7 +148,7 @@ class _PartnerInvitationScreenState
                               _perform(
                                 (repo) => repo.create(
                                   session,
-                                  workspace.id,
+                                  invitingWorkspace.id,
                                   _email.text,
                                 ),
                               );
@@ -155,13 +176,13 @@ class _PartnerInvitationScreenState
                 ],
               ),
             ),
-          if (invitations?.isEmpty == true)
+          if (state.hasValue && invitations.isEmpty)
             Text(
               widget.outgoing ? s.invitationNoOutgoing : s.invitationNoIncoming,
             ),
           if (_busy) const AppLoadingIndicator(),
           if (session != null)
-            for (final invitation in invitations ?? const <PartnerInvitation>[])
+            for (final invitation in invitations)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: AppCard(
@@ -177,6 +198,20 @@ class _PartnerInvitationScreenState
                       ),
                       if (invitation.inviterName case final name?) Text(name),
                       Text(_status(context, invitation.status)),
+                      if (invitingWorkspace != null &&
+                          inviteAgainIds.contains(invitation.id))
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _perform(
+                                  (repo) => repo.create(
+                                    session,
+                                    invitingWorkspace.id,
+                                    invitation.email!,
+                                  ),
+                                ),
+                          child: Text(s.invitePartnerAgain),
+                        ),
                       if (invitation.status ==
                           PartnerInvitationStatus.pending) ...[
                         Text(

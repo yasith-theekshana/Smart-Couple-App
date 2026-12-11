@@ -412,7 +412,10 @@ void main() {
     expect(tester.getCenter(bell).dx, lessThan(tester.getCenter(account).dx));
     await tester.tap(bell);
     await tester.pumpAndSettle();
-    expect(find.text('Your partner left Our home.'), findsOneWidget);
+    expect(
+      find.widgetWithText(ListTile, 'Your partner left Our home.'),
+      findsOneWidget,
+    );
     Navigator.of(tester.element(find.text('Notifications'))).pop();
     await tester.pumpAndSettle();
     activityAvailable = false;
@@ -705,6 +708,7 @@ void main() {
       final setup = fixture((_) async => _json({}));
       final profiles = _LoadingProfile();
       final workspaces = _TestWorkspace();
+      final invitations = _TestInvitations(workspaces);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -712,9 +716,7 @@ void main() {
             activeSupabaseAuthProvider.overrideWithValue(setup.repository),
             supabaseProfileRepositoryProvider.overrideWithValue(profiles),
             supabaseWorkspaceRepositoryProvider.overrideWithValue(workspaces),
-            partnerInvitationRepositoryProvider.overrideWithValue(
-              _TestInvitations(workspaces),
-            ),
+            partnerInvitationRepositoryProvider.overrideWithValue(invitations),
             incomingInvitationsProvider.overrideWith((ref) => const []),
             registrationLegalProvider.overrideWith(
               (ref) async => _publishedRegistrationLegal(),
@@ -908,6 +910,25 @@ void main() {
       await tester.tap(find.text('Cancel invitation'));
       await tester.pumpAndSettle();
       expect(find.text('Canceled'), findsOneWidget);
+
+      invitations.sent = PartnerInvitation(
+        id: 'previous',
+        status: PartnerInvitationStatus.accepted,
+        expiresAt: DateTime.utc(2099),
+        email: 'partner@example.test',
+      );
+      await tester.ensureVisible(find.text('Check again'));
+      await tester.tap(find.text('Check again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your partner left Our workspace.'), findsOneWidget);
+      final inviteAgain = find.text('Invite again');
+      await tester.ensureVisible(inviteAgain);
+      await tester.tap(inviteAgain);
+      await tester.pumpAndSettle();
+      expect(invitations.sent?.email, 'partner@example.test');
+      expect(find.text('Pending'), findsOneWidget);
+      expect(inviteAgain, findsNothing);
+
       router.go('/finance');
       await tester.pumpAndSettle();
       expect(
@@ -1763,6 +1784,8 @@ void main() {
     tester,
   ) async {
     final passwords = <String>[];
+    var ownerId = 'user-id';
+    var isMember = true;
     final client = (await tester.runAsync(
       () async => SupabaseClient(
         'https://example.test',
@@ -1789,7 +1812,20 @@ void main() {
     await client.auth.setInitialSession(jsonEncode(_session()));
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [householdClientProvider.overrideWithValue(client)],
+        overrides: [
+          householdClientProvider.overrideWithValue(client),
+          supabaseWorkspaceProvider.overrideWithBuild(
+            (_, _) => isMember
+                ? CoupleWorkspace(
+                    id: 'workspace',
+                    name: 'Our home',
+                    createdBy: ownerId,
+                    memberIds: ['user-id', 'partner-id'],
+                    currency: 'EUR',
+                  )
+                : null,
+          ),
+        ],
         child: const MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -1798,6 +1834,22 @@ void main() {
         ),
       ),
     );
+    final warning = find.text(
+      'Leave your workspace before deleting your account.',
+    );
+    expect(warning, findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(AccountRemoval)),
+    );
+    ownerId = 'partner-id';
+    container.invalidate(supabaseWorkspaceProvider);
+    await tester.pumpAndSettle();
+    expect(warning, findsNothing);
+    expect(find.text('Delete account'), findsNothing);
+    isMember = false;
+    container.invalidate(supabaseWorkspaceProvider);
+    await tester.pumpAndSettle();
+
     final trigger = find.descendant(
       of: find.byType(AccountRemoval),
       matching: find.byType(TextButton),

@@ -21,8 +21,10 @@ class AccountRemoval extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final workspace = ref.watch(supabaseWorkspaceProvider);
-    if (workspace.asData?.value != null) {
-      return AppCard(child: Text(context.strings.accountLeaveFirst));
+    if (workspace.asData?.value case final activeWorkspace?) {
+      return activeWorkspace.createdBy == client.auth.currentUser?.id
+          ? AppCard(child: Text(context.strings.accountLeaveFirst))
+          : const SizedBox.shrink();
     }
     return TextButton(
       onPressed: workspace.isLoading || workspace.hasError

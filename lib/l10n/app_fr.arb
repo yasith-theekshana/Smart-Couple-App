@@ -175,6 +175,7 @@
   "invitationCheck": "Vérifier à nouveau",
   "workspaceRefresh": "Actualiser l’espace",
   "invitationPendingStatus": "En attente",
+  "invitePartnerAgain": "Inviter de nouveau",
   "invitationAcceptedStatus": "Acceptée",
   "invitationDeclinedStatus": "Refusée",
   "invitationRevokedStatus": "Annulée",

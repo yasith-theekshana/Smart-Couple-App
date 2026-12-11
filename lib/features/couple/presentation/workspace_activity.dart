@@ -6,6 +6,52 @@ import '../../administration/mobile_content.dart';
 import '../../household/household_data.dart';
 import '../application/partner_invitation_providers.dart';
 import '../application/supabase_workspace_providers.dart';
+import '../data/partner_invitation_repository.dart';
+
+class WorkspaceDepartureNotice extends ConsumerWidget {
+  const WorkspaceDepartureNotice({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scope = ref.watch(householdScopeProvider);
+    if (scope == null || scope.workspace.hasPartner) {
+      return const SizedBox.shrink();
+    }
+    final activity = ref.watch(workspaceActivityProvider).asData?.value;
+    final notices = (activity?['notices'] as List?) ?? const [];
+    final departureRecorded = notices.any(
+      (row) =>
+          row['event'] == 'left' &&
+          row['workspace_name'] == scope.workspace.name,
+    );
+    final previousInvites = ref
+        .watch(outgoingInvitationsProvider)
+        .asData
+        ?.value;
+    final hadPartner =
+        previousInvites?.any(
+          (invite) => invite.status == PartnerInvitationStatus.accepted,
+        ) ??
+        false;
+    if (!departureRecorded && !hadPartner) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        child: Row(
+          children: [
+            const Icon(Icons.person_remove_outlined),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                context.strings.workspacePartnerLeft(scope.workspace.name),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class WorkspaceNotificationButton extends ConsumerWidget {
   const WorkspaceNotificationButton({super.key});
