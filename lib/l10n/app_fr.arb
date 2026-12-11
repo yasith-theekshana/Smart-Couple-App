@@ -257,6 +257,7 @@
   "profileOwnerBadge": "Auteur de notre histoire d’amour",
   "profileOwnerLine": "Vous avez écrit la première page de {workspace}.",
   "settings": "Paramètres",
+  "languageSave": "Enregistrer",
   "language": "Langue",
   "workspaceSettings": "Paramètres de l’espace",
   "empty": "Aucun élément pour le moment",

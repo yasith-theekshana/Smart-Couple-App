@@ -255,6 +255,7 @@
   "profileOwnerLine": "You wrote the first page of {workspace}.",
   "@profileOwnerLine": {"placeholders": {"workspace": {"type": "String"}}},
   "settings": "Settings",
+  "languageSave": "Save",
   "language": "Language",
   "workspaceSettings": "Workspace settings",
   "empty": "Nothing to show yet",

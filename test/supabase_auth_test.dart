@@ -650,6 +650,7 @@ void main() {
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.pumpAndSettle();
+      expect((signup!['data'] as Map)['preferred_language'], 'en');
       expect((signup!['data'] as Map)['registration_agreement'], {
         'accepted': true,
         'language': 'en',
@@ -748,12 +749,27 @@ void main() {
         expect(tester.testTextInput.isVisible, isFalse);
       }
 
-      Future<void> selectLanguage(String code, String label) async {
+      Future<void> selectLanguage(String label) async {
         final choice = find.text(label);
+        final before = Localizations.localeOf(tester.element(choice));
         await tester.tap(choice);
         await tester.pumpAndSettle();
+        expect(Localizations.localeOf(tester.element(choice)), before);
+      }
+
+      Future<void> saveLanguage(String path, String code) async {
+        final s = lookupAppLocalizations(Locale(code));
+        final save = find.widgetWithText(
+          AppButton,
+          s.languageSave.toUpperCase(),
+        );
+        expect(save, findsOneWidget);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(router.state.uri.path, path);
         expect(
-          Localizations.localeOf(tester.element(choice)).languageCode,
+          Localizations.localeOf(tester.element(find.byType(AuthFormScreen)))
+              .languageCode,
           code,
         );
       }
@@ -773,8 +789,8 @@ void main() {
       await tester.enterText(signInPassword, 'fixture-password');
       expect(tester.testTextInput.isVisible, isTrue);
       await openPicker();
-      await selectLanguage('en', 'ENGLISH (EN)');
-      await returnToForm('/login');
+      await selectLanguage('English');
+      await saveLanguage('/login', 'en');
       expect(
         Localizations.localeOf(tester.element(find.byType(AuthFormScreen)))
             .languageCode,
@@ -789,8 +805,8 @@ void main() {
         'fixture-password',
       );
       await openPicker();
-      await selectLanguage('fr', 'FRAN\u00c7AIS (FR)');
-      await returnToForm('/login');
+      await selectLanguage('Fran\u00e7ais');
+      await saveLanguage('/login', 'fr');
 
       router.go('/register');
       await tester.pumpAndSettle();
@@ -811,11 +827,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<Checkbox>(checkbox).value, isTrue);
       await openPicker();
+      await selectLanguage('English');
       await returnToForm('/register');
       expect(tester.widget<Checkbox>(checkbox).value, isTrue);
       await openPicker();
-      await selectLanguage('en', 'ENGLISH (EN)');
-      await returnToForm('/register');
+      await selectLanguage('English');
+      await saveLanguage('/register', 'en');
       expect(tester.widget<Checkbox>(checkbox).value, isFalse);
       expect(
         tester
@@ -1563,8 +1580,9 @@ void main() {
           button(localized.register),
         ]);
         await check('/language', [
-          find.text('ENGLISH (EN)'),
-          find.text('FRAN\u00c7AIS (FR)'),
+          button(localized.languageSave),
+          find.text('English'),
+          find.text('Fran\u00e7ais'),
         ]);
         await check(
           '/forgot-password',

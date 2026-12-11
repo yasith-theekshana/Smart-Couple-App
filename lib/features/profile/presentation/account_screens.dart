@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/services/locale_provider.dart';
 import '../../../core/widgets/design_system.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../couple/application/partner_invitation_providers.dart';
 import '../../couple/application/supabase_workspace_providers.dart';
 import '../application/supabase_profile_providers.dart';
@@ -235,26 +236,74 @@ class LanguageButtons extends StatelessWidget {
   );
 }
 
-class _LanguageOptions extends ConsumerWidget {
-  const _LanguageOptions();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => LanguageButtons(
-    selected: context.languageCode,
-    onSelect: (code) => ref.read(localeProvider.notifier).select(Locale(code)),
-  );
-}
-
-class LanguageScreen extends StatelessWidget {
+class LanguageScreen extends ConsumerStatefulWidget {
   const LanguageScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: AppPage(
-      children: [
-        AppHeader(title: context.strings.language),
-        const AppCard(child: _LanguageOptions()),
-      ],
-    ),
-  );
+  ConsumerState<LanguageScreen> createState() => _LanguageScreenState();
+}
+
+class _LanguageScreenState extends ConsumerState<LanguageScreen> {
+  String? _draft;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    final selected = _draft ?? context.languageCode;
+    final saveLabel = lookupAppLocalizations(Locale(selected)).languageSave;
+    return Scaffold(
+      body: AppPage(
+        children: [
+          AppHeader(title: s.language),
+          for (final (code, label) in [
+            ('fr', 'Fran\u00e7ais'),
+            ('en', 'English'),
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Semantics(
+                selected: selected == code,
+                child: AppCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  onTap: () => setState(() => _draft = code),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(label, style: AppTypography.heading(18)),
+                        ),
+                        Icon(
+                          selected == code
+                              ? Icons.radio_button_checked
+                              : Icons.radio_button_unchecked,
+                          color: selected == code
+                              ? AppColors.navy
+                              : AppColors.muted,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+        child: AppButton(
+          saveLabel,
+          onPressed: () {
+            ref.read(localeProvider.notifier).select(Locale(selected));
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/welcome');
+            }
+          },
+        ),
+      ),
+    );
+  }
 }

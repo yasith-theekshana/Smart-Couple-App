@@ -354,7 +354,7 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
   Widget build(BuildContext context) {
     final s = context.strings;
     final recovering = widget.mode == AuthMode.newPassword;
-    final showLanguage = widget.mode == AuthMode.login || _isRegistration;
+    final showLanguage = widget.mode == AuthMode.login;
     final needsConfirmation = widget.mode == AuthMode.register || recovering;
     final minimum = SupabaseAuthRepository.recoveryPasswordMinLength;
     final legal = _isRegistration ? ref.watch(registrationLegalProvider) : null;
@@ -407,6 +407,19 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (_isRegistration)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.language),
+                        title: Text(s.language),
+                        subtitle: Text(
+                          context.languageCode == 'fr'
+                              ? 'Fran\u00e7ais (FR)'
+                              : 'English (EN)',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: _busy ? null : _openLanguagePicker,
+                      ),
                     if (widget.mode == AuthMode.register) ...[
                       AppTextField(
                         label: s.username,
@@ -468,7 +481,7 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                     if (recovering)
                       _AuthMessage(s.recoveryPasswordMinimum(minimum)),
                     const SizedBox(height: 16),
-                    if (widget.mode == AuthMode.register && !requiresAgreement)
+                    if (_isRegistration && !requiresAgreement)
                       Wrap(
                         children: [
                           TextButton(
