@@ -309,19 +309,97 @@ class _ApkUpdateHostState extends ConsumerState<ApkUpdateHost>
   }
 }
 
-final _announcements = FutureProvider.autoDispose
+final mobileAnnouncementsProvider = FutureProvider.autoDispose
     .family<List<Map<String, dynamic>>, String>((ref, uid) async {
       final client = ref.watch(householdClientProvider);
       if (client == null || client.auth.currentUser?.id != uid) return [];
+      final now = DateTime.now().toUtc().toIso8601String();
       return client
           .from('app_announcements')
           .select(
             'id,title_fr,title_en,message_fr,message_en,kind,starts_at,expires_at',
           )
           .eq('status', 'published')
+          .lte('starts_at', now)
+          .or('expires_at.is.null,expires_at.gt.$now')
           .order('starts_at', ascending: false)
           .limit(25);
     }, retry: (_, _) => null);
+
+final readAnnouncementsProvider =
+    NotifierProvider.family<ReadAnnouncements, Set<String>, String>(
+      ReadAnnouncements.new,
+    );
+
+class ReadAnnouncements extends Notifier<Set<String>> {
+  ReadAnnouncements(this.uid);
+
+  final String uid;
+  String get _group => 'read-announcements-$uid';
+
+  @override
+  Set<String> build() {
+    unawaited(_restore());
+    return const {};
+  }
+
+  Future<void> _restore() async {
+    final saved = await _dismissed(_group);
+    if (ref.mounted && saved.isNotEmpty) state = {...saved, ...state};
+  }
+
+  void markRead(String id) {
+    if (state.contains(id)) return;
+    state = {...state, id};
+    unawaited(_remember(_group, id));
+  }
+}
+
+Future<void> _showAnnouncement(
+  BuildContext context,
+  String title,
+  String message,
+) => showAppSheet<void>(
+  context: context,
+  builder: (_) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [AppSheetTitle(title), Text(message), const AppSheetCancel()],
+  ),
+);
+
+class MobileAnnouncementNotice extends ConsumerWidget {
+  const MobileAnnouncementNotice({
+    required this.uid,
+    required this.row,
+    super.key,
+  });
+
+  final String uid;
+  final Map<String, dynamic> row;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final title = _content(row, 'title', context.languageCode);
+    final message = _content(row, 'message', context.languageCode);
+    final date = DateTime.parse(row['starts_at'] as String).toLocal();
+    final material = MaterialLocalizations.of(context);
+    return ListTile(
+      leading: const Icon(Icons.campaign_outlined),
+      title: Text(title),
+      subtitle: Text(
+        '${material.formatMediumDate(date)} \u00b7 '
+        '${material.formatTimeOfDay(TimeOfDay.fromDateTime(date))}',
+      ),
+      onTap: () {
+        ref
+            .read(readAnnouncementsProvider(uid).notifier)
+            .markRead(row['id'] as String);
+        _showAnnouncement(context, title, message);
+      },
+    );
+  }
+}
 
 class MobileAnnouncements extends ConsumerStatefulWidget {
   const MobileAnnouncements({required this.uid, super.key});
@@ -361,7 +439,7 @@ class _MobileAnnouncementsState extends ConsumerState<MobileAnnouncements>
   void _reload() {
     if (mounted) {
       _lastRefresh = DateTime.now();
-      ref.invalidate(_announcements(widget.uid));
+      ref.invalidate(mobileAnnouncementsProvider(widget.uid));
     }
   }
 
@@ -393,7 +471,10 @@ class _MobileAnnouncementsState extends ConsumerState<MobileAnnouncements>
 
   @override
   Widget build(BuildContext context) {
-    final rows = ref.watch(_announcements(widget.uid)).asData?.value;
+    final rows = ref
+        .watch(mobileAnnouncementsProvider(widget.uid))
+        .asData
+        ?.value;
     if (!_loaded || rows == null) return const SizedBox.shrink();
     final now = DateTime.now();
     final row = rows.where((item) {
@@ -408,18 +489,10 @@ class _MobileAnnouncementsState extends ConsumerState<MobileAnnouncements>
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: AppCard(
-        onTap: () => showAppSheet<void>(
-          context: context,
-          builder: (_) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppSheetTitle(title),
-              Text(message),
-              const AppSheetCancel(),
-            ],
-          ),
-        ),
+        onTap: () {
+          ref.read(readAnnouncementsProvider(widget.uid).notifier).markRead(id);
+          _showAnnouncement(context, title, message);
+        },
         child: Row(
           children: [
             const Icon(Icons.campaign_outlined, color: AppColors.gold),

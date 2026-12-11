@@ -11,6 +11,8 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:smart_couple/features/administration/mobile_content.dart'
+    show mobileAnnouncementsProvider;
 import 'package:smart_couple/app/app.dart';
 import 'package:smart_couple/features/household/calendar_view.dart';
 import 'package:smart_couple/features/household/finance_view.dart';
@@ -294,12 +296,38 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(420, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final rows = <String, List<Map<String, dynamic>>>{};
+    var activityAvailable = true;
+    var announcementPublished = false;
     final client = SupabaseClient(
       'https://example.test',
       'test-key',
       authOptions: const AuthClientOptions(autoRefreshToken: false),
       httpClient: MockClient((request) async {
         final table = request.url.pathSegments.last;
+        if (table == 'app_announcements' && announcementPublished) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'announcement-id',
+                'title_en': 'Maintenance update',
+                'title_fr': 'Mise a jour',
+                'message_en': 'The maintenance window is complete.',
+                'starts_at': '2026-12-11T08:00:00Z',
+              },
+            ]),
+            200,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (table == 'load_workspace_activity' && !activityAvailable) {
+          return http.Response(
+            jsonEncode({'code': 'PGRST202', 'message': 'Function not found'}),
+            404,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         if (request.method == 'POST' &&
             (table == 'calendar_events' || table == 'shopping_items')) {
           final row = jsonDecode(request.body) as Map<String, dynamic>;
@@ -310,7 +338,17 @@ void main() {
         return http.Response(
           jsonEncode(
             table == 'load_workspace_activity'
-                ? {'notices': [], 'returns': []}
+                ? {
+                    'notices': [
+                      {
+                        'id': 'notice-id',
+                        'event': 'left',
+                        'workspace_name': 'Our home',
+                        'created_at': '2026-12-11T08:00:00Z',
+                      },
+                    ],
+                    'returns': [],
+                  }
                 : rows[table] ?? [],
           ),
           200,
@@ -369,6 +407,47 @@ void main() {
       tester.element(find.byType(SmartCoupleApp)),
     );
     final router = container.read(appRouterProvider);
+    final bell = find.byTooltip('Notifications');
+    final account = find.byTooltip('My profile');
+    expect(tester.getCenter(bell).dx, lessThan(tester.getCenter(account).dx));
+    await tester.tap(bell);
+    await tester.pumpAndSettle();
+    expect(find.text('Your partner left Our home.'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Notifications'))).pop();
+    await tester.pumpAndSettle();
+    activityAvailable = false;
+    container.invalidate(workspaceActivityProvider);
+    await tester.pumpAndSettle();
+    await tester.tap(bell);
+    await tester.pumpAndSettle();
+    expect(find.text('No notifications'), findsOneWidget);
+    expect(find.text('Could not load workspace notifications.'), findsNothing);
+    Navigator.of(tester.element(find.text('Notifications'))).pop();
+    await tester.pumpAndSettle();
+    announcementPublished = true;
+    container.invalidate(mobileAnnouncementsProvider('user-id'));
+    await tester.pumpAndSettle();
+    final badge = find.descendant(of: bell, matching: find.byType(Badge));
+    expect(tester.widget<Badge>(badge).isLabelVisible, isTrue);
+    await tester.tap(bell);
+    await tester.pumpAndSettle();
+    final announcement = find.widgetWithText(ListTile, 'Maintenance update');
+    expect(announcement, findsOneWidget);
+    await tester.tap(announcement);
+    await tester.pumpAndSettle();
+    final message = find.text('The maintenance window is complete.');
+    expect(message, findsOneWidget);
+    Navigator.of(tester.element(message)).pop();
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.text('Notifications'))).pop();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Badge>(badge).isLabelVisible, isFalse);
+    await tester.tap(bell);
+    await tester.pumpAndSettle();
+    expect(announcement, findsOneWidget);
+    Navigator.of(tester.element(find.text('Notifications'))).pop();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Badge>(badge).isLabelVisible, isFalse);
     router.go('/calendar');
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Add'));
@@ -914,10 +993,12 @@ void main() {
       );
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      final profileList = find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      ).first;
+      final profileList = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
       await tester.scrollUntilVisible(
         find.text('Leave workspace'),
         150,

@@ -1,17 +1,79 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import '../../../core/widgets/design_system.dart';
+import '../../administration/mobile_content.dart';
 import '../../household/household_data.dart';
 import '../application/partner_invitation_providers.dart';
 import '../application/supabase_workspace_providers.dart';
 
-class WorkspaceActivity extends ConsumerStatefulWidget {
-  const WorkspaceActivity({this.summary = false, super.key});
+class WorkspaceNotificationButton extends ConsumerWidget {
+  const WorkspaceNotificationButton({super.key});
 
-  final bool summary;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = context.strings;
+    final data = ref.watch(workspaceActivityProvider).asData?.value;
+    final notices = (data?['notices'] as List?) ?? const [];
+    final returns = (data?['returns'] as List?) ?? const [];
+    final uid = ref.watch(invitationSessionProvider.select((s) => s?.uid));
+    final announcements = uid == null
+        ? null
+        : ref.watch(mobileAnnouncementsProvider(uid)).asData?.value;
+    final readAnnouncements = uid == null
+        ? const <String>{}
+        : ref.watch(readAnnouncementsProvider(uid));
+    final unreadAnnouncements = announcements?.where(
+      (row) => !readAnnouncements.contains(row['id']),
+    );
+    final count =
+        notices.length +
+        returns.where((row) => row['incoming'] == true).length +
+        (unreadAnnouncements?.length ?? 0);
+    return IconButton(
+      tooltip: s.workspaceNotifications,
+      icon: Badge.count(
+        count: count,
+        isLabelVisible: count > 0,
+        child: const Icon(Icons.notifications_none_outlined),
+      ),
+      onPressed: () {
+        ref.invalidate(workspaceActivityProvider);
+        if (uid != null) ref.invalidate(mobileAnnouncementsProvider(uid));
+        showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          showDragHandle: true,
+          builder: (context) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: SafeArea(
+              top: false,
+              child: FractionallySizedBox(
+                heightFactor: 0.75,
+                child: ListView(
+                  children: [
+                    Text(
+                      s.workspaceNotifications,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 16),
+                    const WorkspaceActivity(inSheet: true),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class WorkspaceActivity extends ConsumerStatefulWidget {
+  const WorkspaceActivity({this.inSheet = false, super.key});
+
+  final bool inSheet;
 
   @override
   ConsumerState<WorkspaceActivity> createState() => _WorkspaceActivityState();
@@ -57,6 +119,13 @@ class _WorkspaceActivityState extends ConsumerState<WorkspaceActivity> {
   Widget build(BuildContext context) {
     final s = context.strings;
     final activity = ref.watch(workspaceActivityProvider);
+    final uid = widget.inSheet
+        ? ref.watch(invitationSessionProvider.select((s) => s?.uid))
+        : null;
+    final announcementState = uid == null
+        ? null
+        : ref.watch(mobileAnnouncementsProvider(uid));
+    final announcements = announcementState?.asData?.value ?? const [];
     final data = activity.asData?.value;
     final notices = (data?['notices'] as List?) ?? const [];
     final returns = (data?['returns'] as List?) ?? const [];
@@ -77,32 +146,27 @@ class _WorkspaceActivityState extends ConsumerState<WorkspaceActivity> {
       };
     }
 
-    if (widget.summary) {
-      final pending = returns.any((row) => row['incoming'] == true);
-      if (notices.isEmpty && !pending) return const SizedBox.shrink();
-      return TextButton(
-        onPressed: () => context.go('/workspace'),
-        child: Text(
-          pending ? s.workspaceReturnWaiting : message(notices.first),
-        ),
-      );
+    final hasRows =
+        notices.isNotEmpty || returns.isNotEmpty || announcements.isNotEmpty;
+    final loading = activity.isLoading || announcementState?.isLoading == true;
+    final failed = activity.hasError || announcementState?.hasError == true;
+    if (!hasRows && loading && widget.inSheet) {
+      return const AppLoadingIndicator();
     }
 
-    if (activity.hasError) {
-      if (activity.error case PostgrestException(code: 'PGRST202')) {
-        return const SizedBox.shrink();
-      }
-      return ListTile(
-        leading: const Icon(Icons.notifications_none),
-        title: Text(s.workspaceActivityLoadFailed),
-        trailing: IconButton(
-          tooltip: s.authRetry,
-          icon: const Icon(Icons.refresh),
-          onPressed: () => ref.invalidate(workspaceActivityProvider),
+    if (!hasRows && !failed) {
+      if (!widget.inSheet) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 48),
+        child: Column(
+          children: [
+            const Icon(Icons.notifications_none_outlined, size: 36),
+            const SizedBox(height: 12),
+            Text(s.workspaceNotificationsEmpty, textAlign: TextAlign.center),
+          ],
         ),
       );
     }
-    if (notices.isEmpty && returns.isEmpty) return const SizedBox.shrink();
 
     return AppCard(
       child: Material(
@@ -110,6 +174,26 @@ class _WorkspaceActivityState extends ConsumerState<WorkspaceActivity> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (failed)
+              ListTile(
+                leading: const Icon(Icons.notifications_none),
+                title: Text(s.workspaceActivityLoadFailed),
+                trailing: IconButton(
+                  tooltip: s.authRetry,
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () {
+                    if (activity.hasError) {
+                      ref.invalidate(workspaceActivityProvider);
+                    }
+                    if (uid != null && announcementState?.hasError == true) {
+                      ref.invalidate(mobileAnnouncementsProvider(uid));
+                    }
+                  },
+                ),
+              ),
+            if (uid != null)
+              for (final announcement in announcements)
+                MobileAnnouncementNotice(uid: uid, row: announcement),
             for (final notice in notices)
               ListTile(
                 title: Text(message(notice)),

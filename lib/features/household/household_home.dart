@@ -8,6 +8,9 @@ import '../../core/widgets/design_system.dart';
 import '../administration/mobile_content.dart';
 import '../articles/presentation/published_article_screens.dart';
 import '../couple/application/partner_invitation_providers.dart';
+import '../couple/presentation/leave_workspace_button.dart'
+    show workspaceDepartureEnabled;
+import '../couple/presentation/workspace_activity.dart';
 import '../profile/application/supabase_profile_providers.dart';
 import '../profile/presentation/account_screens.dart';
 import 'finance_data.dart';
@@ -241,6 +244,7 @@ class DashboardHeader extends StatelessWidget {
             ],
           ),
         ),
+        if (workspaceDepartureEnabled) const WorkspaceNotificationButton(),
         Tooltip(
           message: context.strings.profile,
           child: Pressable(

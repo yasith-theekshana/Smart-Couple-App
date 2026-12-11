@@ -421,7 +421,12 @@ final workspaceActivityProvider =
       if (uid == null || client == null || client.auth.currentUser?.id != uid) {
         return const {};
       }
-      return client.rpc<Map<String, dynamic>>('load_workspace_activity');
+      try {
+        return await client.rpc<Map<String, dynamic>>('load_workspace_activity');
+      } on PostgrestException catch (error) {
+        if (error.code == 'PGRST202') return const {};
+        rethrow;
+      }
     }, retry: (_, _) => null);
 
 final workspaceUserRealtimeProvider = Provider.autoDispose<void>((ref) {

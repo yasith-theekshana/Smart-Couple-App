@@ -41,6 +41,8 @@
   "workspacePhotoAdd": "Ajouter une photo de l’espace",
   "workspacePhotoAddOptional": "Ajouter une photo (facultatif)",
   "workspacePhotoRemoveConfirm": "Supprimer la photo actuelle de l’espace ?",
+  "workspaceNotifications": "Notifications",
+  "workspaceNotificationsEmpty": "Aucune notification d’espace pour le moment.",
   "workspaceActivityLoadFailed": "Impossible de charger les notifications de l’espace.",
   "workspacePhotoError": "Impossible d’ouvrir cette photo. Choisissez une autre image.",
   "workspacePhotoTooLarge": "Choisissez une image de moins de 512 Ko.",

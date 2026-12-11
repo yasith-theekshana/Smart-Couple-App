@@ -49,6 +49,8 @@
   "workspacePhotoAdd": "Add workspace photo",
   "workspacePhotoAddOptional": "Add photo (optional)",
   "workspacePhotoRemoveConfirm": "Remove the current workspace photo?",
+  "workspaceNotifications": "Notifications",
+  "workspaceNotificationsEmpty": "No notifications",
   "workspaceActivityLoadFailed": "Could not load workspace notifications.",
   "workspacePhotoError": "Could not open this photo. Choose another image.",
   "workspacePhotoTooLarge": "Choose an image under 512 KB.",

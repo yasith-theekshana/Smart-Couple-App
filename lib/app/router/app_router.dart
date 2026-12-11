@@ -15,7 +15,6 @@ import '../../features/couple/application/supabase_workspace_providers.dart';
 import '../../features/couple/presentation/partner_invitation_screen.dart';
 import '../../features/couple/presentation/private_workspace_screen.dart';
 import '../../features/couple/presentation/leave_workspace_button.dart';
-import '../../features/couple/presentation/workspace_activity.dart';
 import '../../features/profile/application/supabase_profile_providers.dart';
 import '../../features/profile/presentation/account_screens.dart';
 import '../../features/profile/presentation/profile_screen.dart';
@@ -227,8 +226,6 @@ class _WorkspaceShell extends ConsumerWidget {
                 width: double.infinity,
               ),
             ),
-            if (workspaceDepartureEnabled)
-              const WorkspaceActivity(summary: true),
             Expanded(
               child: MediaQuery.removePadding(
                 context: context,
