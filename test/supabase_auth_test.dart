@@ -308,7 +308,11 @@ void main() {
           return http.Response('', 201, request: request);
         }
         return http.Response(
-          jsonEncode(rows[table] ?? []),
+          jsonEncode(
+            table == 'load_workspace_activity'
+                ? {'notices': [], 'returns': []}
+                : rows[table] ?? [],
+          ),
           200,
           request: request,
           headers: {'content-type': 'application/json'},
@@ -352,6 +356,7 @@ void main() {
           supabaseWorkspaceRepositoryProvider.overrideWithValue(workspaces),
           householdClientProvider.overrideWithValue(client),
           householdRealtimeProvider.overrideWith((ref) {}),
+          workspaceUserRealtimeProvider.overrideWith((ref) {}),
           financeOverviewProvider.overrideWith((ref, month) async => null),
           financeOccurrencesProvider.overrideWith((ref, range) async => []),
           incomingInvitationsProvider.overrideWith((ref) => const []),
@@ -874,8 +879,10 @@ void main() {
       router.go('/workspace');
       await tester.pumpAndSettle();
       expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
-      await tester.tap(find.text('WORKSPACE SETTINGS'));
+      await tester.tap(find.text('Workspace settings'));
       await tester.pumpAndSettle();
+      expect(find.text('Leave workspace'), findsNothing);
+      expect(find.text('Delete workspace'), findsNothing);
       await tester.enterText(
         find.byType(TextFormField).first,
         'Updated workspace',
@@ -907,6 +914,18 @@ void main() {
       );
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
+      final profileList = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ).first;
+      await tester.scrollUntilVisible(
+        find.text('Leave workspace'),
+        150,
+        scrollable: profileList,
+      );
+      expect(find.text('Leave workspace'), findsOneWidget);
+      await tester.ensureVisible(find.text('Delete workspace'));
+      expect(find.text('Delete workspace'), findsOneWidget);
       expect(find.textContaining('Version '), findsOneWidget);
       expect(
         Localizations.localeOf(tester.element(find.byType(ProfileScreen)))

@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/widgets/design_system.dart';
 import '../../household/household_data.dart';
+import '../../couple/application/supabase_workspace_providers.dart';
 
 const accountDeletionEnabled = bool.fromEnvironment(
   'ENABLE_ACCOUNT_DELETION',
@@ -19,12 +20,18 @@ class AccountRemoval extends ConsumerWidget {
     if (!accountDeletionEnabled || client == null) {
       return const SizedBox.shrink();
     }
+    final workspace = ref.watch(supabaseWorkspaceProvider);
+    if (workspace.asData?.value != null) {
+      return AppCard(child: Text(context.strings.accountLeaveFirst));
+    }
     return TextButton(
-      onPressed: () => showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => _AccountRemovalDialog(client: client),
-      ),
+      onPressed: workspace.isLoading || workspace.hasError
+          ? null
+          : () => showDialog<void>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => _AccountRemovalDialog(client: client),
+            ),
       child: Text(context.strings.accountDelete),
     );
   }
@@ -43,6 +50,7 @@ class _AccountRemovalDialogState extends State<_AccountRemovalDialog> {
   final _form = GlobalKey<FormState>();
   bool _busy = false;
   bool _error = false;
+  bool _workspaceBlocked = false;
 
   @override
   void dispose() {
@@ -59,6 +67,7 @@ class _AccountRemovalDialogState extends State<_AccountRemovalDialog> {
     setState(() {
       _busy = true;
       _error = false;
+      _workspaceBlocked = false;
     });
     try {
       final response = await widget.client.functions.invoke(
@@ -72,6 +81,13 @@ class _AccountRemovalDialogState extends State<_AccountRemovalDialog> {
       if (mounted) Navigator.pop(context);
       if (widget.client.auth.currentUser?.id == caller) {
         await widget.client.auth.signOut(scope: SignOutScope.local);
+      }
+    } on FunctionException catch (error) {
+      if (mounted) {
+        setState(() {
+          _workspaceBlocked = error.status == 409;
+          _error = !_workspaceBlocked;
+        });
       }
     } catch (_) {
       if (mounted) setState(() => _error = true);
@@ -104,6 +120,7 @@ class _AccountRemovalDialogState extends State<_AccountRemovalDialog> {
                 validator: (value) => requiredText(context, value),
               ),
               if (_error) Text(s.accountDeleteFailed),
+              if (_workspaceBlocked) Text(s.accountLeaveFirst),
               if (_busy) const AppLoadingIndicator(),
             ],
           ),

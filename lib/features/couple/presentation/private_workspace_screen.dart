@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../../../app/theme/app_theme.dart';
 import '../../../core/widgets/design_system.dart';
 import '../../authentication/application/auth_repository.dart';
+import '../../household/household_data.dart' show workspaceActivityProvider;
 import '../../profile/application/supabase_profile_providers.dart';
 import '../../profile/presentation/profile_screen.dart';
 import '../../profile/presentation/account_screens.dart';
@@ -18,7 +19,8 @@ import '../application/partner_invitation_providers.dart';
 import '../application/workspace_photo_provider.dart';
 import '../data/couple_workspace.dart';
 import '../data/supabase_workspace_repository.dart';
-import 'leave_workspace_button.dart';
+import 'leave_workspace_button.dart' show workspaceDepartureEnabled;
+import 'workspace_activity.dart';
 
 class PrivateWorkspaceScreen extends ConsumerWidget {
   const PrivateWorkspaceScreen({this.settings = false, super.key});
@@ -55,6 +57,8 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
             back: settings || loaded,
             onBack: () => context.go(settings ? '/workspace' : '/'),
           ),
+          if (profile != null && workspaceDepartureEnabled)
+            const WorkspaceActivity(),
           if (profileState.hasError && !profileState.isLoading)
             AppCard(
               child: Column(
@@ -131,6 +135,16 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
+                      IconButton(
+                        tooltip: s.workspaceRefresh,
+                        icon: const Icon(Icons.refresh),
+                        onPressed: () {
+                          ref.invalidate(supabaseWorkspaceProvider);
+                          ref.invalidate(connectedPartnerNameProvider);
+                          ref.invalidate(workspacePhotoProvider);
+                          ref.invalidate(workspaceActivityProvider);
+                        },
+                      ),
                     ],
                   ),
                   const SizedBox(height: 16),
@@ -174,28 +188,31 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
                         onPressed: () => context.go('/workspace/invite'),
                       ),
                   ],
-                  const SizedBox(height: 12),
-                  if (!settings)
-                    AppButton(
-                      s.workspaceSettings,
-                      onPressed: () => context.go('/workspace/settings'),
+                  const Divider(height: 24),
+                  Material(
+                    type: MaterialType.transparency,
+                    child: Column(
+                      children: [
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.settings_outlined),
+                          title: Text(s.workspaceSettings),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => context.go('/workspace/settings'),
+                        ),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.person_outline),
+                          title: Text(s.accountSettings),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => context.go('/account/profile'),
+                        ),
+                      ],
                     ),
-                  if (!settings)
-                    TextButton(
-                      onPressed: () {
-                        ref.invalidate(supabaseWorkspaceProvider);
-                        ref.invalidate(connectedPartnerNameProvider);
-                        ref.invalidate(workspacePhotoProvider);
-                      },
-                      child: Text(s.workspaceRefresh),
-                    ),
-                  const _ProfileLink(),
-                  const AccountSignOutButton(),
+                  ),
                 ],
               ),
             ),
-          if (workspaceDepartureEnabled && loaded && settings)
-            const LeaveWorkspaceButton(),
         ],
       ),
     );
@@ -362,6 +379,28 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
     }
   }
 
+  Future<void> _confirmRemovePhoto() async {
+    final s = context.strings;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.removePhoto),
+        content: Text(s.workspacePhotoRemoveConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(s.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(s.removePhoto),
+          ),
+        ],
+      ),
+    );
+    if (mounted && confirmed == true) await _removePhoto();
+  }
+
   Future<void> _removePhoto() async {
     final session = ref.read(authSessionProvider).asData?.value;
     final workspace = widget.workspace;
@@ -423,28 +462,37 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
                     ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        AppLabel(s.workspacePhoto, color: AppColors.muted),
-                        TextButton(
-                          onPressed: busy || _photoBusy ? null : _pickPhoto,
-                          child: Text(
-                            photo != null
-                                ? s.choosePhoto
-                                : widget.workspace == null
-                                ? s.workspacePhotoAddOptional
-                                : s.workspacePhotoAdd,
-                          ),
-                        ),
-                        if (savedPhoto?.asData?.value != null)
-                          TextButton(
-                            onPressed: busy || _photoBusy ? null : _removePhoto,
-                            child: Text(s.removePhoto),
-                          ),
-                      ],
+                    child: Text(
+                      s.workspacePhoto,
+                      style: AppTypography.body(14),
                     ),
                   ),
+                  IconButton.outlined(
+                    tooltip: photo != null
+                        ? s.choosePhoto
+                        : widget.workspace == null
+                        ? s.workspacePhotoAddOptional
+                        : s.workspacePhotoAdd,
+                    onPressed: busy || _photoBusy ? null : _pickPhoto,
+                    icon: Icon(
+                      photo != null
+                          ? Icons.edit_outlined
+                          : Icons.add_a_photo_outlined,
+                    ),
+                  ),
+                  if (savedPhoto?.asData?.value != null) ...[
+                    const SizedBox(width: 4),
+                    IconButton.outlined(
+                      tooltip: s.removePhoto,
+                      onPressed: busy || _photoBusy
+                          ? null
+                          : _confirmRemovePhoto,
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        color: AppColors.danger,
+                      ),
+                    ),
+                  ],
                 ],
               ),
               if (_photoBusy) const AppLoadingIndicator(),

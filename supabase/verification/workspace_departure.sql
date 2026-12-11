@@ -38,11 +38,36 @@ do $$ begin
   assert (select amount_minor = 500 from public.expenses where couple_id =
     current_setting('smartcouple.departure_workspace')::uuid);
 end $$;
-select set_config('smartcouple.departure_invitation',
-  public.create_partner_invitation(current_setting('smartcouple.departure_workspace')::uuid,
-  'departure-partner@example.invalid')::text, true);
+do $$ begin
+  assert public.load_workspace_activity()->'notices'->0->>'event' = 'left';
+end $$;
 set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000002';
-select public.accept_partner_invitation(current_setting('smartcouple.departure_invitation')::uuid);
+select public.manage_workspace_return(current_setting('smartcouple.departure_workspace')::uuid,
+  auth.uid(), 'request');
+do $$ begin
+  assert not exists (select from public.couple_members where user_id = auth.uid());
+  begin
+    perform public.manage_workspace_return(current_setting('smartcouple.departure_workspace')::uuid,
+      auth.uid(), 'approve');
+    raise exception 'Former partner approved their own request';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000001';
+do $$ begin
+  assert (public.load_workspace_activity()->'returns'->0->>'incoming')::boolean;
+end $$;
+select public.manage_workspace_return(current_setting('smartcouple.departure_workspace')::uuid,
+  '71400000-0000-4000-8000-000000000002', 'approve');
+set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000002';
+do $$ begin
+  assert public.load_workspace_activity()->'notices'->0->>'event' = 'approved';
+  begin
+    perform public.delete_workspace(current_setting('smartcouple.departure_workspace')::uuid);
+    raise exception 'Partner deleted the workspace';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
 
 set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000001';
 select public.leave_workspace(current_setting('smartcouple.departure_workspace')::uuid);
@@ -60,9 +85,27 @@ do $$ begin
   assert (select amount_minor = 500 from public.expenses where couple_id =
     current_setting('smartcouple.departure_workspace')::uuid);
 end $$;
-select public.create_partner_invitation(current_setting('smartcouple.departure_workspace')::uuid,
-  'departure-outsider@example.invalid');
+select set_config('smartcouple.deletion_invitation', public.create_partner_invitation(
+  current_setting('smartcouple.departure_workspace')::uuid, 'departure-outsider@example.invalid')::text, true);
 
+reset role;
+do $$ begin
+  begin
+    delete from auth.users where id = '71400000-0000-4000-8000-000000000002';
+    raise exception 'Account deleted while it still belonged to a workspace';
+  exception when sqlstate 'P0705' then null;
+  end;
+end $$;
+set local role authenticated;
+set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000003';
+select public.accept_partner_invitation(current_setting('smartcouple.deletion_invitation')::uuid);
+set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000002';
+select public.delete_workspace(current_setting('smartcouple.departure_workspace')::uuid);
+set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000003';
+do $$ begin
+  assert public.load_workspace_activity()->'notices'->0->>'event' = 'deleted';
+  assert not exists (select from public.couple_members where user_id = auth.uid());
+end $$;
 reset role;
 delete from auth.users where id in (
   '71400000-0000-4000-8000-000000000001',
@@ -101,5 +144,26 @@ do $$ begin
     where id = current_setting('smartcouple.sole_workspace')::uuid);
   assert (select status = 'revoked' from public.invitations
     where id = current_setting('smartcouple.sole_invitation')::uuid);
+end $$;
+set local role authenticated;
+do $$ begin
+  begin
+    perform public.operations_workspace_notifications();
+    raise exception 'Ordinary account could read workspace notifications';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+insert into public.admin_users(user_id) values ('71400000-0000-4000-8000-000000000003');
+insert into public.operations_admin(user_id) values ('71400000-0000-4000-8000-000000000003');
+set local role authenticated;
+do $$
+declare feed jsonb := public.operations_workspace_notifications();
+begin
+  assert (feed->>'total')::int = 4;
+  assert (select count(*) from jsonb_array_elements(feed->'rows') n where n->>'event' = 'owner_left') = 2;
+  assert (select count(*) from jsonb_array_elements(feed->'rows') n where n->>'event' = 'partner_left') = 1;
+  assert (select count(*) from jsonb_array_elements(feed->'rows') n where n->>'event' = 'deleted') = 1;
+  assert public.operations_workspace_notifications(1)->'rows' = '[]'::jsonb;
 end $$;
 rollback;

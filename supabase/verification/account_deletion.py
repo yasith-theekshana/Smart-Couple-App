@@ -58,6 +58,8 @@ def main():
         assert delete_account(None, {"password": owner_password}) == (401, "authentication_required")
         assert delete_account(owner, b"{") == (400, "password_required")
         assert delete_account(owner, {"password": owner_password, "user_id": partner_id}) == (400, "password_required")
+        assert delete_account(owner, {"password": owner_password}) == (409, "workspace_membership_exists")
+        ok(rpc("leave_workspace", owner, workspace_id=workspace))
         assert delete_account(owner, {"password": "incorrect-password"}) == (403, "identity_check_failed")
         assert delete_account(owner, {"password": owner_password}) == (200, "account_deleted")
         status, visible = request(f"/rest/v1/expenses?couple_id=eq.{workspace}", owner)
@@ -73,6 +75,8 @@ def main():
         assert len(expenses) == 1 and expenses[0]["amount_minor"] == 500
         assert expenses[0]["created_by"] is None and expenses[0]["paid_by"] is None
         assert delete_account(owner, {"password": owner_password}) == (401, "authentication_required")
+        assert delete_account(partner, {"password": partner_password}) == (409, "workspace_membership_exists")
+        ok(rpc("leave_workspace", partner, workspace_id=workspace))
         assert delete_account(partner, {"password": partner_password}) == (200, "account_deleted")
         assert sql(f"select archived_at is not null from public.couples where id='{workspace}';") == "t"
         assert sql(f"select count(*) from public.expenses where couple_id='{workspace}';") == "1"

@@ -37,6 +37,15 @@ Deno.serve(async (request) => {
       return reply(401, 'authentication_required');
     }
 
+    const caller = createClient(url, publicKey, {
+      ...authConfig,
+      global: { headers: { Authorization: `Bearer ${token}` } },
+    });
+    const { data: membership, error: membershipError } = await caller
+      .from('couple_members').select('couple_id').eq('user_id', owner.id).maybeSingle();
+    if (membershipError) return reply(503, 'account_deletion_failed');
+    if (membership) return reply(409, 'workspace_membership_exists');
+
     const { data: confirmed, error: passwordError } = await auth.signInWithPassword({
       email: owner.email,
       password: data.password,

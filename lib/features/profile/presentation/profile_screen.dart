@@ -16,6 +16,8 @@ import '../../authentication/application/auth_repository.dart';
 import '../../authentication/application/registration_legal.dart';
 import '../../administration/published_legal.dart';
 import '../../couple/application/supabase_workspace_providers.dart';
+import '../../couple/presentation/leave_workspace_button.dart';
+import '../../household/household_data.dart';
 import '../application/supabase_profile_providers.dart';
 import '../data/supabase_profile_repository.dart';
 import '../data/user_profile.dart';
@@ -144,6 +146,7 @@ class _AccountPreferencesState extends ConsumerState<_AccountPreferences> {
       defaultValue: '1.0.0',
     );
     final email = widget.email;
+    final workspace = ref.watch(householdScopeProvider)?.workspace;
     final links = [
       (s.accountSupport, _https(const String.fromEnvironment('SUPPORT_URL'))),
     ];
@@ -178,10 +181,28 @@ class _AccountPreferencesState extends ConsumerState<_AccountPreferences> {
                     onTap: () => _open(uri),
                   ),
               const PublishedSupport(),
-              if (accountDeletionEnabled) const AccountRemoval(),
             ],
           ),
         ),
+        if (workspaceDepartureEnabled && workspace != null) ...[
+          const SizedBox(height: 12),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(s.workspace, style: AppTypography.heading(18)),
+                const SizedBox(height: 4),
+                Text(workspace.name),
+                const SizedBox(height: 12),
+                const LeaveWorkspaceButton(),
+              ],
+            ),
+          ),
+        ],
+        if (accountDeletionEnabled) ...[
+          const SizedBox(height: 12),
+          const AccountRemoval(),
+        ],
         const SizedBox(height: 16),
         Text(
           '${s.accountVersion} $version',

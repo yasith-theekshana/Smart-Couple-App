@@ -413,3 +413,41 @@ bool eventIsUpcoming(HouseholdRow event, DateTime now) {
   }
   return DateTime.parse(event['ends_at'] as String).isAfter(now);
 }
+
+final workspaceActivityProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final uid = ref.watch(invitationSessionProvider.select((s) => s?.uid));
+      final client = ref.watch(householdClientProvider);
+      if (uid == null || client == null || client.auth.currentUser?.id != uid) {
+        return const {};
+      }
+      return client.rpc<Map<String, dynamic>>('load_workspace_activity');
+    }, retry: (_, _) => null);
+
+final workspaceUserRealtimeProvider = Provider.autoDispose<void>((ref) {
+  final uid = ref.watch(invitationSessionProvider.select((s) => s?.uid));
+  final client = ref.watch(householdClientProvider);
+  if (uid == null || client == null || client.auth.currentUser?.id != uid) {
+    return;
+  }
+  final channel = client.channel(
+    'workspace-user:$uid',
+    opts: const RealtimeChannelConfig(private: true),
+  );
+
+  void refresh() {
+    if (!ref.mounted || client.auth.currentUser?.id != uid) return;
+    ref
+      ..invalidate(supabaseWorkspaceProvider)
+      ..invalidate(workspaceActivityProvider)
+      ..invalidate(connectedPartnerNameProvider)
+      ..invalidate(outgoingInvitationsProvider)
+      ..invalidate(incomingInvitationsProvider);
+  }
+
+  channel.onBroadcast(event: 'workspace_access', callback: (_) => refresh());
+  channel.subscribe((status, _) {
+    if (status == RealtimeSubscribeStatus.subscribed) refresh();
+  });
+  ref.onDispose(() => unawaited(client.removeChannel(channel)));
+});
