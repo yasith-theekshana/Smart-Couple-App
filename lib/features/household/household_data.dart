@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -453,9 +454,36 @@ final workspaceUserRealtimeProvider = Provider.autoDispose<void>((ref) {
       ..invalidate(incomingInvitationsProvider);
   }
 
+  // A catch-up read can discover a workspace deletion even when its
+  // broadcast was missed. Refresh membership so routing follows the deletion.
+  ref.listen(workspaceActivityProvider, (previous, next) {
+    if (client.auth.currentUser?.id != uid) return;
+    final oldNotices = previous?.value?['notices'] as List? ?? const [];
+    final knownIds = {for (final notice in oldNotices) notice['id']};
+    final notices = next.asData?.value['notices'] as List? ?? const [];
+    if (notices.any(
+      (notice) =>
+          !knownIds.contains(notice['id']) &&
+          (notice['event'] == 'deleted' ||
+              notice['event'] == 'workspace_and_account_deleted'),
+    )) {
+      ref.invalidate(supabaseWorkspaceProvider);
+    }
+  });
+
   channel.onBroadcast(event: 'workspace_access', callback: (_) => refresh());
   channel.subscribe((status, _) {
     if (status == RealtimeSubscribeStatus.subscribed) refresh();
   });
-  ref.onDispose(() => unawaited(client.removeChannel(channel)));
+  final catchUp = Timer.periodic(const Duration(seconds: 15), (_) {
+    if (ref.mounted &&
+        client.auth.currentUser?.id == uid &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      ref.invalidate(workspaceActivityProvider);
+    }
+  });
+  ref.onDispose(() {
+    catchUp.cancel();
+    unawaited(client.removeChannel(channel));
+  });
 });

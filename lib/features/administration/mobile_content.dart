@@ -327,15 +327,19 @@ final mobileAnnouncementsProvider = FutureProvider.autoDispose
     }, retry: (_, _) => null);
 
 final readAnnouncementsProvider =
-    NotifierProvider.family<ReadAnnouncements, Set<String>, String>(
-      ReadAnnouncements.new,
+    NotifierProvider.family<NotificationReadState, Set<String>, String>(
+      (uid) => NotificationReadState('read-announcements-$uid'),
     );
 
-class ReadAnnouncements extends Notifier<Set<String>> {
-  ReadAnnouncements(this.uid);
+final readWorkspaceNoticesProvider =
+    NotifierProvider.family<NotificationReadState, Set<String>, String>(
+      (uid) => NotificationReadState('read-workspace-notices-$uid'),
+    );
 
-  final String uid;
-  String get _group => 'read-announcements-$uid';
+class NotificationReadState extends Notifier<Set<String>> {
+  NotificationReadState(this._group);
+
+  final String _group;
 
   @override
   Set<String> build() {

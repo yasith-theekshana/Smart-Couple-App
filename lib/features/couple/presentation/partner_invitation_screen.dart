@@ -9,7 +9,9 @@ import '../../household/household_data.dart' show householdRealtimeProvider;
 import '../application/partner_invitation_providers.dart';
 import '../application/supabase_workspace_providers.dart';
 import '../data/partner_invitation_repository.dart';
-import 'workspace_activity.dart' show WorkspaceDepartureNotice;
+import 'leave_workspace_button.dart' show workspaceDepartureEnabled;
+import 'workspace_activity.dart'
+    show WorkspaceDepartureNotice, WorkspaceNotificationButton;
 
 class PartnerInvitationScreen extends ConsumerStatefulWidget {
   const PartnerInvitationScreen({required this.outgoing, super.key});
@@ -106,6 +108,10 @@ class _PartnerInvitationScreenState
         children: [
           AppHeader(
             title: widget.outgoing ? s.invitePartner : s.invitationIncoming,
+            action:
+                !widget.outgoing && session != null && workspaceDepartureEnabled
+                ? const WorkspaceNotificationButton()
+                : null,
             onBack: () => context.go('/workspace'),
           ),
           if (invitingWorkspace != null) const WorkspaceDepartureNotice(),

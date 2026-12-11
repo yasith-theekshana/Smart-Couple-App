@@ -108,7 +108,10 @@ class HouseholdHome extends ConsumerWidget {
           onAccount: () => showProfileSheet(context),
         ),
         MobileAnnouncements(uid: scope.session.uid),
-        if (workspaceDepartureEnabled) const WorkspaceDepartureNotice(),
+        if (workspaceDepartureEnabled) ...[
+          const WorkspaceActivity.home(),
+          const WorkspaceDepartureNotice(),
+        ],
         _WorkspaceCard(
           name: workspace.name,
           partner: partner,

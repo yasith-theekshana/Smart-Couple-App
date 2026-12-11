@@ -166,4 +166,70 @@ begin
   assert (select count(*) from jsonb_array_elements(feed->'rows') n where n->>'event' = 'deleted') = 1;
   assert public.operations_workspace_notifications(1)->'rows' = '[]'::jsonb;
 end $$;
+
+reset role;
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
+values ('71400000-0000-4000-8000-000000000004', 'combined-partner@example.invalid', now(), '{}');
+select smartcouple_private.backfill_profiles();
+set local role authenticated;
+select set_config('smartcouple.combined_workspace', public.create_couple('Combined deletion')::text, true);
+select set_config('smartcouple.combined_invitation', public.create_partner_invitation(
+  current_setting('smartcouple.combined_workspace')::uuid, 'combined-partner@example.invalid')::text, true);
+set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000004';
+select public.accept_partner_invitation(current_setting('smartcouple.combined_invitation')::uuid);
+do $$ begin
+  assert not has_function_privilege(current_user, 'public.prepare_combined_account_deletion(uuid,uuid)', 'EXECUTE');
+end $$;
+set local role service_role;
+do $$ begin
+  begin
+    perform public.prepare_combined_account_deletion('71400000-0000-4000-8000-000000000004',
+      current_setting('smartcouple.combined_workspace')::uuid);
+    raise exception 'Partner could prepare combined deletion';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+select public.prepare_combined_account_deletion('71400000-0000-4000-8000-000000000003',
+  current_setting('smartcouple.combined_workspace')::uuid);
+reset role;
+delete from auth.users where id = '71400000-0000-4000-8000-000000000003';
+do $$ begin
+  assert not exists (select from auth.users where id = '71400000-0000-4000-8000-000000000003');
+  assert exists (select from auth.users where id = '71400000-0000-4000-8000-000000000004');
+  assert (select archived_at is not null and created_by is null from public.couples
+    where id = current_setting('smartcouple.combined_workspace')::uuid);
+  assert not exists (select from public.couple_members
+    where couple_id = current_setting('smartcouple.combined_workspace')::uuid);
+  assert not exists (select from smartcouple_private.combined_account_deletions);
+end $$;
+set local role authenticated;
+do $$ begin
+  assert public.load_workspace_activity()->'notices'->0->>'event' = 'workspace_and_account_deleted';
+  assert jsonb_array_length(public.load_workspace_activity()->'notices') = 1;
+end $$;
+
+reset role;
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
+values ('71400000-0000-4000-8000-000000000005', 'account-only-partner@example.invalid', now(), '{}');
+select smartcouple_private.backfill_profiles();
+set local role authenticated;
+select set_config('smartcouple.account_only_workspace', public.create_couple('Account only')::text, true);
+select set_config('smartcouple.account_only_invitation', public.create_partner_invitation(
+  current_setting('smartcouple.account_only_workspace')::uuid, 'account-only-partner@example.invalid')::text, true);
+set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000005';
+select public.accept_partner_invitation(current_setting('smartcouple.account_only_invitation')::uuid);
+set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000004';
+select public.leave_workspace(current_setting('smartcouple.account_only_workspace')::uuid);
+set local request.jwt.claim.sub = '71400000-0000-4000-8000-000000000005';
+select public.dismiss_workspace_notice((public.load_workspace_activity()->'notices'->0->>'id')::uuid);
+reset role;
+delete from auth.users where id = '71400000-0000-4000-8000-000000000004';
+set local role authenticated;
+do $$ begin
+  assert (select created_by = auth.uid() and archived_at is null from public.couples
+    where id = current_setting('smartcouple.account_only_workspace')::uuid);
+  assert public.load_workspace_activity()->'notices'->0->>'event' = 'account_deleted';
+  assert public.load_workspace_activity()->'notices'->0->>'workspace_name' = 'Account only';
+  assert jsonb_array_length(public.load_workspace_activity()->'notices') = 1;
+end $$;
 rollback;

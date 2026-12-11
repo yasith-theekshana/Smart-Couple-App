@@ -23,9 +23,14 @@ Deno.serve(async (request) => {
       return reply(400, 'password_required');
     }
     if (!data || typeof data !== 'object' || !('password' in data) ||
-        Object.keys(data).length !== 1 ||
+        Object.keys(data).some((key) => key !== 'password' && key !== 'workspace_id') ||
         typeof data.password !== 'string' || !data.password || data.password.length > 1024) {
       return reply(400, 'password_required');
+    }
+    const workspaceId = 'workspace_id' in data ? data.workspace_id : undefined;
+    if (workspaceId !== undefined && (typeof workspaceId !== 'string' ||
+        !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(workspaceId))) {
+      return reply(400, 'invalid_workspace');
     }
 
     const authConfig = { auth: { persistSession: false, autoRefreshToken: false,
@@ -42,9 +47,12 @@ Deno.serve(async (request) => {
       global: { headers: { Authorization: `Bearer ${token}` } },
     });
     const { data: membership, error: membershipError } = await caller
-      .from('couple_members').select('couple_id').eq('user_id', owner.id).maybeSingle();
+      .from('couple_members').select('couple_id,role').eq('user_id', owner.id).maybeSingle();
     if (membershipError) return reply(503, 'account_deletion_failed');
-    if (membership) return reply(409, 'workspace_membership_exists');
+    if (!workspaceId && membership) return reply(409, 'workspace_membership_exists');
+    if (workspaceId && (membership?.couple_id !== workspaceId || membership.role !== 'owner')) {
+      return reply(409, 'workspace_owner_required');
+    }
 
     const { data: confirmed, error: passwordError } = await auth.signInWithPassword({
       email: owner.email,
@@ -56,18 +64,35 @@ Deno.serve(async (request) => {
     }
 
     const service = createClient(url, serviceKey, authConfig);
-    const photo = await service.storage
-      .from('smartcouple-profile-photos').remove([`${owner.id}/photo`]);
-    if (photo.error && !['404', 'BucketNotFound'].includes(String(photo.error.statusCode))) {
-      await auth.signOut({ scope: 'local' });
-      return reply(503, 'account_deletion_failed');
+    let attempt: string | null = null;
+    let deleted = false;
+    try {
+      if (workspaceId) {
+        const { data: requestId, error } = await service.rpc('prepare_combined_account_deletion', {
+          deleting_user: owner.id,
+          target_workspace: workspaceId,
+        });
+        if (error?.code === '42501') return reply(409, 'workspace_owner_required');
+        if (error || typeof requestId !== 'string') return reply(503, 'account_deletion_failed');
+        attempt = requestId;
+      }
+      const photo = await service.storage
+        .from('smartcouple-profile-photos').remove([`${owner.id}/photo`]);
+      if (photo.error && !['404', 'BucketNotFound'].includes(String(photo.error.statusCode))) {
+        return reply(503, 'account_deletion_failed');
+      }
+      const { error } = await service.auth.admin.deleteUser(owner.id, false);
+      if (error) return reply(503, 'account_deletion_failed');
+      deleted = true;
+      return reply(200, 'account_deleted');
+    } finally {
+      if (!deleted) {
+        if (attempt) {
+          await service.rpc('cancel_combined_account_deletion', { request_id: attempt });
+        }
+        await auth.signOut({ scope: 'local' });
+      }
     }
-    const { error: deletionError } = await service.auth.admin.deleteUser(owner.id, false);
-    if (deletionError) {
-      await auth.signOut({ scope: 'local' });
-      return reply(503, 'account_deletion_failed');
-    }
-    return reply(200, 'account_deleted');
   } catch {
     return reply(503, 'account_deletion_failed');
   }

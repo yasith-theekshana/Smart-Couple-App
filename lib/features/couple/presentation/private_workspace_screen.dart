@@ -55,6 +55,9 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
           AppHeader(
             title: settings ? s.workspaceSettings : s.workspace,
             back: settings || loaded,
+            action: profile != null && !loaded && workspaceDepartureEnabled
+                ? const WorkspaceNotificationButton()
+                : null,
             onBack: () => context.go(settings ? '/workspace' : '/'),
           ),
           if (profile != null && workspaceDepartureEnabled)

@@ -14,6 +14,7 @@ import 'package:http/testing.dart';
 import 'package:smart_couple/features/administration/mobile_content.dart'
     show mobileAnnouncementsProvider;
 import 'package:smart_couple/app/app.dart';
+import 'package:smart_couple/app/theme/app_theme.dart';
 import 'package:smart_couple/features/household/calendar_view.dart';
 import 'package:smart_couple/features/household/finance_view.dart';
 import 'package:smart_couple/features/household/finance_data.dart';
@@ -297,6 +298,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final rows = <String, List<Map<String, dynamic>>>{};
     var activityAvailable = true;
+    var deletionArrived = false;
     var announcementPublished = false;
     final client = SupabaseClient(
       'https://example.test',
@@ -346,6 +348,18 @@ void main() {
                         'workspace_name': 'Our home',
                         'created_at': '2026-12-11T08:00:00Z',
                       },
+                      if (deletionArrived)
+                        for (final event in [
+                          'deleted',
+                          'account_deleted',
+                          'workspace_and_account_deleted',
+                        ])
+                          {
+                            'id': event,
+                            'event': event,
+                            'workspace_name': 'Our home',
+                            'created_at': '2026-12-11T08:00:00Z',
+                          },
                     ],
                     'returns': [],
                   }
@@ -410,14 +424,61 @@ void main() {
     final bell = find.byTooltip('Notifications');
     final account = find.byTooltip('My profile');
     expect(tester.getCenter(bell).dx, lessThan(tester.getCenter(account).dx));
+    const deletionNotices = [
+      'Your partner deleted the workspace Our home.',
+      'Your former partner from Our home deleted their account.',
+      'Your partner deleted their account and the workspace Our home.',
+    ];
+    expect(find.text(deletionNotices.first), findsNothing);
+    deletionArrived = true;
+    container.invalidate(workspaceActivityProvider);
+    await tester.pumpAndSettle();
+    final workspaceDeletion = find.text(deletionNotices.first);
+    expect(workspaceDeletion, findsOneWidget);
+    expect(
+      tester.widget<Text>(workspaceDeletion).style?.color,
+      AppColors.dangerText,
+    );
+    for (final notice in deletionNotices.skip(1)) {
+      expect(find.text(notice), findsNothing);
+    }
+    expect(find.descendant(of: bell, matching: find.text('4')), findsOneWidget);
     await tester.tap(bell);
     await tester.pumpAndSettle();
     expect(
       find.widgetWithText(ListTile, 'Your partner left Our home.'),
       findsOneWidget,
     );
+    for (final notice in deletionNotices) {
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.widgetWithText(ListTile, notice),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Divider && widget.color == AppColors.line,
+        ),
+      ),
+      findsNWidgets(3),
+    );
+    final accountDeletion = find.widgetWithText(ListTile, deletionNotices[1]);
+    await tester.tap(accountDeletion);
+    await tester.pumpAndSettle();
+    final closeMessage = find.text('CLOSE');
+    expect(closeMessage, findsOneWidget);
+    expect(find.text(deletionNotices[1]), findsWidgets);
+    await tester.tap(closeMessage);
+    await tester.pumpAndSettle();
+    expect(accountDeletion, findsOneWidget);
     Navigator.of(tester.element(find.text('Notifications'))).pop();
     await tester.pumpAndSettle();
+    expect(find.descendant(of: bell, matching: find.text('3')), findsOneWidget);
     activityAvailable = false;
     container.invalidate(workspaceActivityProvider);
     await tester.pumpAndSettle();
@@ -486,6 +547,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(rows['shopping_items']?.single['title'], 'Tea');
     expect(find.text('Tea'), findsOneWidget);
+
+    activityAvailable = true;
+    workspaces._workspace = null;
+    container.invalidate(workspaceActivityProvider);
+    container.invalidate(supabaseWorkspaceProvider);
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/workspace');
+    expect(
+      find.widgetWithText(
+        ListTile,
+        'Your partner deleted the workspace Our home.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(deletionNotices[1]), findsNothing);
+    expect(find.byTooltip('Notifications'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1043,8 +1120,7 @@ void main() {
         scrollable: profileList,
       );
       expect(find.text('Leave workspace'), findsOneWidget);
-      await tester.ensureVisible(find.text('Delete workspace'));
-      expect(find.text('Delete workspace'), findsOneWidget);
+      expect(find.text('Delete workspace'), findsNothing);
       expect(find.textContaining('Version '), findsOneWidget);
       expect(
         Localizations.localeOf(tester.element(find.byType(ProfileScreen)))
@@ -1784,6 +1860,7 @@ void main() {
     tester,
   ) async {
     final passwords = <String>[];
+    final combinedRequests = <Map<String, dynamic>>[];
     var ownerId = 'user-id';
     var isMember = true;
     final client = (await tester.runAsync(
@@ -1795,6 +1872,10 @@ void main() {
           switch (request.url.pathSegments.last) {
             case 'delete-account':
               final body = jsonDecode(request.body) as Map<String, dynamic>;
+              if (body.containsKey('workspace_id')) {
+                combinedRequests.add(body);
+                return _json({'code': 'identity_check_failed'}, 403);
+              }
               expect(body.keys, ['password']);
               passwords.add(body['password'] as String);
               return passwords.length == 1
@@ -1814,6 +1895,13 @@ void main() {
       ProviderScope(
         overrides: [
           householdClientProvider.overrideWithValue(client),
+          invitationSessionProvider.overrideWithValue((
+            uid: 'user-id',
+            email: 'camille@example.test',
+            name: 'Camille',
+            verified: true,
+            accountCreatedAt: null,
+          )),
           supabaseWorkspaceProvider.overrideWithBuild(
             (_, _) => isMember
                 ? CoupleWorkspace(
@@ -1834,10 +1922,51 @@ void main() {
         ),
       ),
     );
-    final warning = find.text(
+    final warning = find.textContaining(
       'Leave your workspace before deleting your account.',
     );
+    final accountButton = find.widgetWithText(OutlinedButton, 'Delete account');
+    final style = tester.widget<OutlinedButton>(accountButton).style!;
+    expect(style.side?.resolve({})?.color, AppColors.danger);
+    expect(style.foregroundColor?.resolve({}), AppColors.dangerText);
+    await tester.tap(accountButton);
+    await tester.pumpAndSettle();
+    expect(find.text('What would you like to delete?'), findsOneWidget);
+    final menu = tester.widget<SimpleDialog>(find.byType(SimpleDialog));
+    expect(menu.shape, AppTheme.destructiveDialogShape);
+    expect(menu.titleTextStyle?.color, AppColors.dangerText);
+    expect(menu.contentTextStyle?.color, AppColors.dangerText);
+    await tester.tap(find.text('Delete workspace only'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextButton, 'Delete workspace'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(accountButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete account only'));
+    await tester.pumpAndSettle();
     expect(warning, findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Leave workspace'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(accountButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete workspace and account'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'combined-password');
+    final confirmCombined = tester
+        .widget<TextButton>(
+          find.widgetWithText(TextButton, 'Delete workspace and account'),
+        )
+        .onPressed!;
+    await tester.runAsync(confirmCombined as Future<void> Function());
+    await tester.pumpAndSettle();
+    expect(combinedRequests, [
+      {'password': 'combined-password', 'workspace_id': 'workspace'},
+    ]);
+    expect(passwords, isEmpty);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
     final container = ProviderScope.containerOf(
       tester.element(find.byType(AccountRemoval)),
     );
@@ -1852,7 +1981,7 @@ void main() {
 
     final trigger = find.descendant(
       of: find.byType(AccountRemoval),
-      matching: find.byType(TextButton),
+      matching: find.byType(OutlinedButton),
     );
     await tester.tap(trigger);
     await tester.pumpAndSettle();

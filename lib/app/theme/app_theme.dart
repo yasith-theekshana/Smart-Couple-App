@@ -36,6 +36,7 @@ abstract final class AppColors {
   static const field = background;
   static const line = Color(0x33d4af37); // gold/20
   static const danger = error;
+  static const dangerText = Color(0xffb42318);
   static const green = success;
 }
 
@@ -205,6 +206,11 @@ abstract final class AppMotion {
 }
 
 abstract final class AppTheme {
+  static const destructiveDialogShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(40)),
+    side: BorderSide(color: AppColors.danger, width: 4),
+  );
+
   static final light = _build();
 
   static ThemeData _build() {

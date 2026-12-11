@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/theme/app_theme.dart';
 import '../../../core/widgets/design_system.dart';
 import '../../administration/mobile_content.dart';
 import '../../household/household_data.dart';
 import '../application/partner_invitation_providers.dart';
 import '../application/supabase_workspace_providers.dart';
 import '../data/partner_invitation_repository.dart';
+
+bool _isAccountDeletionNotice(Object? event) =>
+    event == 'account_deleted' || event == 'workspace_and_account_deleted';
+
+bool _isDeletionNotice(Object? event) =>
+    event == 'deleted' || _isAccountDeletionNotice(event);
 
 class WorkspaceDepartureNotice extends ConsumerWidget {
   const WorkspaceDepartureNotice({super.key});
@@ -72,8 +79,11 @@ class WorkspaceNotificationButton extends ConsumerWidget {
     final unreadAnnouncements = announcements?.where(
       (row) => !readAnnouncements.contains(row['id']),
     );
+    final readNotices = uid == null
+        ? const <String>{}
+        : ref.watch(readWorkspaceNoticesProvider(uid));
     final count =
-        notices.length +
+        notices.where((notice) => !readNotices.contains(notice['id'])).length +
         returns.where((row) => row['incoming'] == true).length +
         (unreadAnnouncements?.length ?? 0);
     return IconButton(
@@ -81,7 +91,10 @@ class WorkspaceNotificationButton extends ConsumerWidget {
       icon: Badge.count(
         count: count,
         isLabelVisible: count > 0,
-        child: const Icon(Icons.notifications_none_outlined),
+        child: Icon(
+          Icons.notifications_none_outlined,
+          semanticLabel: s.workspaceNotifications,
+        ),
       ),
       onPressed: () {
         ref.invalidate(workspaceActivityProvider);
@@ -117,9 +130,12 @@ class WorkspaceNotificationButton extends ConsumerWidget {
 }
 
 class WorkspaceActivity extends ConsumerStatefulWidget {
-  const WorkspaceActivity({this.inSheet = false, super.key});
+  const WorkspaceActivity({this.inSheet = false, super.key}) : _home = false;
+
+  const WorkspaceActivity.home({super.key}) : inSheet = false, _home = true;
 
   final bool inSheet;
+  final bool _home;
 
   @override
   ConsumerState<WorkspaceActivity> createState() => _WorkspaceActivityState();
@@ -172,9 +188,19 @@ class _WorkspaceActivityState extends ConsumerState<WorkspaceActivity> {
         ? null
         : ref.watch(mobileAnnouncementsProvider(uid));
     final announcements = announcementState?.asData?.value ?? const [];
+    final readNotices = uid == null
+        ? const <String>{}
+        : ref.watch(readWorkspaceNoticesProvider(uid));
     final data = activity.asData?.value;
-    final notices = (data?['notices'] as List?) ?? const [];
-    final returns = (data?['returns'] as List?) ?? const [];
+    final workspaceNotices = (data?['notices'] as List?) ?? const [];
+    final notices = workspaceNotices.where((notice) {
+      final event = notice['event'];
+      if (widget._home) return event == 'deleted';
+      return widget.inSheet || !_isAccountDeletionNotice(event);
+    });
+    final returns = widget._home
+        ? const []
+        : (data?['returns'] as List?) ?? const [];
     String noticeTime(Map notice) {
       final date = DateTime.parse(notice['created_at'] as String).toLocal();
       final material = MaterialLocalizations.of(context);
@@ -187,6 +213,9 @@ class _WorkspaceActivityState extends ConsumerState<WorkspaceActivity> {
       return switch (notice['event']) {
         'left' => s.workspacePartnerLeft(name),
         'deleted' => s.workspacePartnerDeleted(name),
+        'account_deleted' => s.workspacePartnerAccountDeleted(name),
+        'workspace_and_account_deleted' =>
+          s.workspacePartnerWorkspaceAndAccountDeleted(name),
         'approved' => s.workspaceReturnApproved(name),
         _ => s.workspaceReturnDeclined(name),
       };
@@ -195,7 +224,9 @@ class _WorkspaceActivityState extends ConsumerState<WorkspaceActivity> {
     final hasRows =
         notices.isNotEmpty || returns.isNotEmpty || announcements.isNotEmpty;
     final loading = activity.isLoading || announcementState?.isLoading == true;
-    final failed = activity.hasError || announcementState?.hasError == true;
+    final failed =
+        !widget._home &&
+        (activity.hasError || announcementState?.hasError == true);
     if (!hasRows && loading && widget.inSheet) {
       return const AppLoadingIndicator();
     }
@@ -214,69 +245,123 @@ class _WorkspaceActivityState extends ConsumerState<WorkspaceActivity> {
       );
     }
 
-    return AppCard(
+    final entries = <Widget>[
+      if (failed)
+        ListTile(
+          leading: const Icon(Icons.notifications_none),
+          title: Text(s.workspaceActivityLoadFailed),
+          trailing: IconButton(
+            tooltip: s.authRetry,
+            icon: const Icon(Icons.refresh),
+            onPressed: () {
+              if (activity.hasError) {
+                ref.invalidate(workspaceActivityProvider);
+              }
+              if (uid != null && announcementState?.hasError == true) {
+                ref.invalidate(mobileAnnouncementsProvider(uid));
+              }
+            },
+          ),
+        ),
+      if (uid != null)
+        for (final announcement in announcements)
+          MobileAnnouncementNotice(uid: uid, row: announcement),
+      for (final notice in notices)
+        ListTile(
+          leading: _isAccountDeletionNotice(notice['event'])
+              ? Icon(
+                  readNotices.contains(notice['id'])
+                      ? Icons.drafts_outlined
+                      : Icons.mail_outline,
+                )
+              : null,
+          title: Text(
+            message(notice),
+            style: _isDeletionNotice(notice['event'])
+                ? const TextStyle(color: AppColors.dangerText)
+                : null,
+          ),
+          subtitle: Text(noticeTime(notice)),
+          onTap: uid != null && _isAccountDeletionNotice(notice['event'])
+              ? () {
+                  ref
+                      .read(readWorkspaceNoticesProvider(uid).notifier)
+                      .markRead(notice['id'] as String);
+                  showAppSheet<void>(
+                    context: context,
+                    builder: (_) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          message(notice),
+                          style: AppTypography.heading(
+                            20,
+                            AppColors.dangerText,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(noticeTime(notice)),
+                        AppSheetCancel(label: s.close),
+                      ],
+                    ),
+                  );
+                }
+              : null,
+          trailing: IconButton(
+            tooltip: s.workspaceDismissNotice,
+            icon: const Icon(Icons.close),
+            onPressed: _busy
+                ? null
+                : () => _change('dismiss_workspace_notice', {
+                    'notice_id': notice['id'],
+                  }),
+          ),
+        ),
+      for (final row in returns)
+        ListTile(
+          title: Text(
+            row['incoming'] == true
+                ? s.workspaceReturnFrom(row['partner_name'] as String)
+                : row['workspace_name'] as String,
+          ),
+          subtitle: Wrap(
+            children: [
+              if (row['incoming'] == true) ...[
+                _returnButton(row, 'approve', s.workspaceApproveReturn),
+                _returnButton(row, 'decline', s.workspaceDeclineReturn),
+              ] else if (row['requested'] == true)
+                Text(s.workspaceReturnPending)
+              else
+                _returnButton(row, 'request', s.workspaceRequestReturn),
+            ],
+          ),
+        ),
+    ];
+    final card = AppCard(
       child: Material(
         type: MaterialType.transparency,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (failed)
-              ListTile(
-                leading: const Icon(Icons.notifications_none),
-                title: Text(s.workspaceActivityLoadFailed),
-                trailing: IconButton(
-                  tooltip: s.authRetry,
-                  icon: const Icon(Icons.refresh),
-                  onPressed: () {
-                    if (activity.hasError) {
-                      ref.invalidate(workspaceActivityProvider);
-                    }
-                    if (uid != null && announcementState?.hasError == true) {
-                      ref.invalidate(mobileAnnouncementsProvider(uid));
-                    }
-                  },
-                ),
-              ),
-            if (uid != null)
-              for (final announcement in announcements)
-                MobileAnnouncementNotice(uid: uid, row: announcement),
-            for (final notice in notices)
-              ListTile(
-                title: Text(message(notice)),
-                subtitle: Text(noticeTime(notice)),
-                trailing: IconButton(
-                  tooltip: s.workspaceDismissNotice,
-                  icon: const Icon(Icons.close),
-                  onPressed: _busy
-                      ? null
-                      : () => _change('dismiss_workspace_notice', {
-                          'notice_id': notice['id'],
-                        }),
-                ),
-              ),
-            for (final row in returns)
-              ListTile(
-                title: Text(
-                  row['incoming'] == true
-                      ? s.workspaceReturnFrom(row['partner_name'] as String)
-                      : row['workspace_name'] as String,
-                ),
-                subtitle: Wrap(
-                  children: [
-                    if (row['incoming'] == true) ...[
-                      _returnButton(row, 'approve', s.workspaceApproveReturn),
-                      _returnButton(row, 'decline', s.workspaceDeclineReturn),
-                    ] else if (row['requested'] == true)
-                      Text(s.workspaceReturnPending)
-                    else
-                      _returnButton(row, 'request', s.workspaceRequestReturn),
+          children: widget.inSheet
+              ? [
+                  for (var index = 0; index < entries.length; index++) ...[
+                    if (index > 0)
+                      const Divider(
+                        height: 12,
+                        thickness: 1,
+                        color: AppColors.line,
+                      ),
+                    entries[index],
                   ],
-                ),
-              ),
-          ],
+                ]
+              : entries,
         ),
       ),
     );
+    return widget._home
+        ? Padding(padding: const EdgeInsets.only(bottom: 12), child: card)
+        : card;
   }
 
   Widget _returnButton(Map row, String action, String label) => TextButton(
