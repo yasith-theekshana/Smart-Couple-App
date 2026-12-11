@@ -11,3 +11,11 @@ verify_jwt = true
 
 [functions.workspace-photo]
 verify_jwt = true
+
+[auth.email]
+enable_confirmations = true
+otp_length = 8
+
+[auth.email.template.confirmation]
+subject = "SmartCouple | Code de vérification / Verification code"
+content_path = "./supabase/templates/signup_confirmation_otp.html"

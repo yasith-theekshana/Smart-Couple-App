@@ -9,10 +9,12 @@ import '../application/registration_legal.dart';
 class LegalAgreementRow extends StatefulWidget {
   const LegalAgreementRow({
     required this.checked,
+    required this.showTerms,
     required this.onChanged,
     super.key,
   });
   final bool checked;
+  final bool showTerms;
   final ValueChanged<bool>? onChanged;
 
   @override
@@ -42,7 +44,9 @@ class _LegalAgreementRowState extends State<LegalAgreementRow> {
     return Row(
       children: [
         Semantics(
-          label: s.legalAgreementRequired,
+          label: widget.showTerms
+              ? s.legalAgreementRequired
+              : s.privacyAgreementRequired,
           child: Checkbox(
             value: widget.checked,
             onChanged: widget.onChanged == null
@@ -54,18 +58,23 @@ class _LegalAgreementRowState extends State<LegalAgreementRow> {
           child: Text.rich(
             TextSpan(
               children: [
-                TextSpan(text: s.legalAgreementLead),
+                TextSpan(
+                  text: widget.showTerms
+                      ? s.legalAgreementLead
+                      : s.privacyAgreementLead,
+                ),
                 TextSpan(
                   text: s.legalPrivacyLink,
                   style: link,
                   recognizer: _privacy,
                 ),
-                TextSpan(text: s.legalAgreementJoin),
-                TextSpan(
-                  text: s.legalTermsLink,
-                  style: link,
-                  recognizer: _terms,
-                ),
+                if (widget.showTerms) TextSpan(text: s.legalAgreementJoin),
+                if (widget.showTerms)
+                  TextSpan(
+                    text: s.legalTermsLink,
+                    style: link,
+                    recognizer: _terms,
+                  ),
                 const TextSpan(text: '.'),
               ],
             ),

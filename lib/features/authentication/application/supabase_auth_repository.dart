@@ -198,13 +198,13 @@ class SupabaseAuthRepository implements AuthRepository {
                 'id': agreement.privacyId,
                 'version': agreement.privacyVersion,
               },
-              'terms': {
-                'id': agreement.termsId,
-                'version': agreement.termsVersion,
-              },
+              if (agreement.termsId != null)
+                'terms': {
+                  'id': agreement.termsId,
+                  'version': agreement.termsVersion,
+                },
             },
         },
-        emailRedirectTo: '$authCallbackOrigin/confirm',
       );
       if (response.session != null) {
         await _auth.signOut();
@@ -327,14 +327,36 @@ class SupabaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> verifySignupCode(String code) async {
+    final email = flow.value.pendingEmail ?? _auth.currentUser?.email;
+    if (flow.value.stage != AuthLinkStage.idle || email == null) {
+      throw AuthSessionMissingException();
+    }
+    final address = _normalizeEmail(email);
+    final response = await _auth.verifyOTP(
+      email: address,
+      token: code.trim(),
+      type: OtpType.email,
+    );
+    final session = response.session;
+    if (session == null ||
+        session.isExpired ||
+        session.user.emailConfirmedAt == null ||
+        _normalizeEmail(session.user.email ?? '') != address) {
+      await _finishLocalSignOut();
+      throw const AuthException(
+        'The verification code was rejected.',
+        code: 'otp_expired',
+      );
+    }
+    _setStage(AuthLinkStage.idle);
+  }
+
+  @override
   Future<void> sendVerification(String language) async {
     final email = flow.value.pendingEmail ?? _auth.currentUser?.email;
     if (email == null) throw AuthSessionMissingException();
-    await _auth.resend(
-      type: OtpType.signup,
-      email: email,
-      emailRedirectTo: '$authCallbackOrigin/confirm',
-    );
+    await _auth.resend(type: OtpType.signup, email: email);
   }
 
   @override

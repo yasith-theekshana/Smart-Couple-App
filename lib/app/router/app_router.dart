@@ -156,7 +156,6 @@ GoRouter createAppRouter(Ref ref) {
         ('/splash', const SplashScreen()),
         ('/auth-error', const AuthErrorScreen()),
         ('/welcome', const WelcomeScreen()),
-        ('/register', const AuthFormScreen(AuthMode.register)),
         ('/forgot-password', const AuthFormScreen(AuthMode.reset)),
         ('/verify', const VerifyEmailScreen()),
         ('/workspace', const PrivateWorkspaceScreen()),
@@ -173,6 +172,13 @@ GoRouter createAppRouter(Ref ref) {
         ('/language', const LanguageScreen()),
       ])
         GoRoute(path: path, builder: (_, _) => screen),
+      GoRoute(
+        path: '/register',
+        builder: (_, state) => AuthFormScreen(
+          AuthMode.register,
+          initialEmail: state.extra is String ? state.extra as String : null,
+        ),
+      ),
       GoRoute(
         path: '/login',
         builder: (_, state) => AuthFormScreen(

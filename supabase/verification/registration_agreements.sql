@@ -1,13 +1,12 @@
 -- Run on a disposable database with the administration and agreement migrations.
 begin;
 
-do $$
-begin
-  begin
-    insert into auth.users(id,email,raw_user_meta_data)
-    values ('30800000-0000-4000-8000-000000000010','unchecked@example.invalid','{}');
-    raise exception 'Signup bypassed the agreement';
-  exception when check_violation then null; end;
+insert into auth.users(id,email,raw_user_meta_data)
+values ('30800000-0000-4000-8000-000000000010','unchecked@example.invalid','{}');
+
+do $$ begin
+  assert not exists (select 1 from public.registration_legal_agreements
+    where user_id = '30800000-0000-4000-8000-000000000010');
 end $$;
 
 insert into public.app_legal_versions

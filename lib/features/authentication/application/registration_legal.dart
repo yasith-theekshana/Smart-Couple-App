@@ -39,8 +39,8 @@ class LegalDocument {
 typedef LegalConsent = ({
   String privacyId,
   String privacyVersion,
-  String termsId,
-  String termsVersion,
+  String? termsId,
+  String? termsVersion,
   String language,
 });
 
@@ -56,12 +56,12 @@ class RegistrationLegal {
   LegalConsent? consent(String language) {
     final policy = privacy;
     final conditions = terms;
-    if (policy == null || conditions == null) return null;
+    if (!required || policy == null) return null;
     return (
       privacyId: policy.id,
       privacyVersion: policy.version,
-      termsId: conditions.id,
-      termsVersion: conditions.version,
+      termsId: conditions?.id,
+      termsVersion: conditions?.version,
       language: language == 'en' ? 'en' : 'fr',
     );
   }
@@ -78,7 +78,21 @@ Future<RegistrationLegal> loadRegistrationLegal(SupabaseClient client) async {
   } on PostgrestException catch (error) {
     // The agreement migration is activated only after legal publication.
     if (error.code == 'PGRST202') {
-      return const RegistrationLegal(null, null, required: false);
+      Future<LegalDocument?> load(String kind) async {
+        try {
+          final row = await client.rpc<Map<String, dynamic>?>(
+            'current_app_legal',
+            params: {'p_kind': kind},
+          );
+          return row == null ? null : LegalDocument.fromJson(row);
+        } on PostgrestException catch (error) {
+          if (error.code == 'PGRST202') return null;
+          rethrow;
+        }
+      }
+
+      final docs = await Future.wait([load('privacy'), load('terms')]);
+      return RegistrationLegal(docs[0], docs[1]);
     }
     rethrow;
   }

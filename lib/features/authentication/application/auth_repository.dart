@@ -22,6 +22,7 @@ abstract interface class AuthRepository {
   Future<void> login(String email, String password);
   Future<void> resetPassword(String email, String language);
   Future<void> sendVerification(String language);
+  Future<void> verifySignupCode(String code);
   Future<bool> refreshVerification();
   Future<void> signOut();
 }

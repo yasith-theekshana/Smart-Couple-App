@@ -227,6 +227,7 @@ void main() {
     ));
     final container = await startApp(tester, path: '/tasks', auth: auth);
     expect(find.text('Verify email'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '12345678');
     await tester.tap(find.byType(FilledButton).first);
     await tester.pumpAndSettle();
     expect(find.byType(HouseholdHome), findsOneWidget);

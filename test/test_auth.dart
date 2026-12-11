@@ -62,6 +62,11 @@ class TestAuth implements AuthRepository {
   Future<void> sendVerification(String language) async {}
 
   @override
+  Future<void> verifySignupCode(String code) async {
+    await refreshVerification();
+  }
+
+  @override
   Future<bool> refreshVerification() async {
     session = verifiedSession;
     _updates.add(session);

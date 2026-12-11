@@ -566,7 +566,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('Signup is available before the agreement migration', (
+  testWidgets('Signup is available without a published privacy policy', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(420, 1000));
@@ -582,7 +582,7 @@ void main() {
           authRepositoryProvider.overrideWithValue(setup.repository),
           activeSupabaseAuthProvider.overrideWithValue(setup.repository),
           registrationLegalProvider.overrideWith(
-            (ref) async => const RegistrationLegal(null, null, required: false),
+            (ref) async => const RegistrationLegal(null, null),
           ),
         ],
         child: const MaterialApp(
@@ -637,7 +637,7 @@ void main() {
               contentEn: english == null ? null : 'Legal text',
             );
         return version == null
-            ? const RegistrationLegal(null, null)
+            ? throw StateError('Legal request failed')
             : RegistrationLegal(
                 document('privacy', 'Confidentialité'),
                 document('terms', 'Conditions', english: 'Terms fixture'),
@@ -742,7 +742,120 @@ void main() {
     },
   );
 
-  testWidgets('Browser confirmation offers sign-in with the pending email', (
+  testWidgets('Missing account opens signup and preserves email', (
+    tester,
+  ) async {
+    final setup = fixture(
+      (_) async =>
+          _json({'code': 'user_not_found', 'msg': 'Missing user'}, 404),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(setup.repository),
+          activeSupabaseAuthProvider.overrideWithValue(setup.repository),
+          registrationLegalProvider.overrideWith(
+            (_) async => const RegistrationLegal(null, null),
+          ),
+        ],
+        child: const SmartCoupleApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(SmartCoupleApp)),
+    );
+    container.read(localeProvider.notifier).select(const Locale('en'));
+    final router = container.read(appRouterProvider);
+    router.go('/login');
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.first, 'missing@example.test');
+    await tester.enterText(fields.last, 'fixture-password');
+    final button = find.widgetWithText(AppButton, 'LOG IN');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/register');
+    expect(find.text('missing@example.test'), findsOneWidget);
+    expect(
+      find.textContaining('Create an account to continue.'),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Signup verifies an emailed code inside the app', (tester) async {
+    final attempts = <String>[];
+    final setup = fixture((request) async {
+      if (request.url.path.endsWith('/signup')) {
+        expect(request.url.queryParameters.containsKey('redirect_to'), isFalse);
+        return _json({
+          'user': {..._user, 'email_confirmed_at': null},
+        });
+      }
+      expect(request.url.path, endsWith('/verify'));
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(body['email'], 'camille@example.test');
+      expect(body['type'], 'email');
+      attempts.add(body['token'] as String);
+      if (attempts.length == 1) {
+        return _json({'message': 'Code expired', 'code': 'otp_expired'}, 403);
+      }
+      return _json(_session());
+    });
+    await setup.repository.register(
+      'Camille',
+      'camille@example.test',
+      'fixture-password',
+      'en',
+      agreement: _testAgreement,
+    );
+    final profiles = _LoadingProfile()
+      ..result.complete(
+        const UserProfile(
+          uid: 'user-id',
+          username: 'Camille',
+          email: 'camille@example.test',
+          preferredLanguage: 'en',
+        ),
+      );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(setup.repository),
+          activeSupabaseAuthProvider.overrideWithValue(setup.repository),
+          supabaseProfileRepositoryProvider.overrideWithValue(profiles),
+          supabaseWorkspaceRepositoryProvider.overrideWithValue(
+            _TestWorkspace(),
+          ),
+          incomingInvitationsProvider.overrideWith((ref) => const []),
+        ],
+        child: const SmartCoupleApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final code = find.byType(TextFormField);
+    final submit = find.byType(AppButton);
+    await tester.enterText(code, '12');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(attempts, isEmpty);
+    await tester.enterText(code, '12345678');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.byType(VerifyEmailScreen), findsOneWidget);
+    expect(setup.auth.currentSession, isNull);
+    await tester.enterText(code, '23456789');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(attempts, ['12345678', '23456789']);
+    expect(setup.auth.currentUser?.emailConfirmedAt, isNotNull);
+    expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Signup code screen offers sign-in with the pending email', (
     tester,
   ) async {
     final setup = fixture(
@@ -769,7 +882,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(VerifyEmailScreen), findsOneWidget);
-    await tester.tap(find.text('CONTINUER VERS LA CONNEXION'));
+    await tester.tap(find.text('Continuer vers la connexion'));
     await tester.pumpAndSettle();
     expect(find.byType(AuthFormScreen), findsOneWidget);
     expect(find.text('camille@example.test'), findsOneWidget);
@@ -1255,10 +1368,7 @@ void main() {
   test('Registration normalizes email, sends metadata and uses PKCE', () async {
     final setup = fixture((request) async {
       final body = jsonDecode(request.body) as Map;
-      expect(
-        request.url.queryParameters['redirect_to'],
-        '$authCallbackOrigin/confirm',
-      );
+      expect(request.url.queryParameters.containsKey('redirect_to'), isFalse);
       expect(body['email'], 'camille@example.test');
       expect(body['data'], {
         'display_name': 'Camille',
@@ -1292,8 +1402,8 @@ void main() {
         if (request.url.path.endsWith('/resend')) {
           resend = true;
           expect(
-            request.url.queryParameters['redirect_to'],
-            '$authCallbackOrigin/confirm',
+            request.url.queryParameters.containsKey('redirect_to'),
+            isFalse,
           );
           expect(
             (jsonDecode(request.body) as Map)['email'],

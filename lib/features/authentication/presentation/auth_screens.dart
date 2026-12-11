@@ -257,9 +257,9 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
     FocusScope.of(context).unfocus();
     final email = _email.text.trim();
     final language = Localizations.localeOf(context).languageCode;
-    final requiresAgreement =
-        _isRegistration &&
-        ref.read(registrationLegalProvider).asData?.value.required != false;
+    final legal = _isRegistration ? ref.read(registrationLegalProvider) : null;
+    if (legal != null && legal.asData == null) return;
+    final requiresAgreement = legal?.asData?.value.consent(language) != null;
     final agreed = _agreement;
     if (requiresAgreement &&
         (agreed == null ||
@@ -269,7 +269,11 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                     .asData
                     ?.value
                     .consent(language))) {
-      setState(() => _legalNotice = context.strings.legalAgreementRequired);
+      setState(
+        () => _legalNotice = legal?.asData?.value.terms == null
+            ? context.strings.privacyAgreementRequired
+            : context.strings.legalAgreementRequired,
+      );
       return;
     }
     setState(() {
@@ -305,6 +309,16 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
               .updateRecoveredPassword(_password.text);
       }
     } catch (error) {
+      if (mounted &&
+          widget.mode == AuthMode.login &&
+          error is AuthException &&
+          const {'user_not_found', 'user-not-found'}.contains(error.code)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.strings.authAccountNotFound)),
+        );
+        context.go('/register', extra: email);
+        return;
+      }
       if (mounted &&
           requiresAgreement &&
           agreed != null &&
@@ -353,14 +367,18 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.strings;
+    final loginError = _error;
+    final showLoginAccountHelp =
+        widget.mode == AuthMode.login &&
+        loginError is AuthException &&
+        loginError.code == 'invalid_credentials';
     final recovering = widget.mode == AuthMode.newPassword;
     final showLanguage = widget.mode == AuthMode.login;
     final needsConfirmation = widget.mode == AuthMode.register || recovering;
     final minimum = SupabaseAuthRepository.recoveryPasswordMinLength;
     final legal = _isRegistration ? ref.watch(registrationLegalProvider) : null;
-    final requiresAgreement =
-        legal != null && legal.asData?.value.required != false;
     final consent = legal?.asData?.value.consent(context.languageCode);
+    final requiresAgreement = consent != null;
     final checked = consent != null && _agreement == consent;
     final title = switch (widget.mode) {
       AuthMode.login => s.login,
@@ -481,14 +499,10 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                     if (recovering)
                       _AuthMessage(s.recoveryPasswordMinimum(minimum)),
                     const SizedBox(height: 16),
-                    if (_isRegistration && !requiresAgreement)
+                    if (legal?.asData?.value.terms != null &&
+                        !requiresAgreement)
                       Wrap(
                         children: [
-                          TextButton(
-                            onPressed: () =>
-                                showPublishedLegal(context, 'privacy'),
-                            child: Text(s.accountPrivacy),
-                          ),
                           TextButton(
                             onPressed: () =>
                                 showPublishedLegal(context, 'terms'),
@@ -499,7 +513,8 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                     if (requiresAgreement) ...[
                       LegalAgreementRow(
                         checked: checked,
-                        onChanged: _busy || consent == null
+                        showTerms: consent.termsId != null,
+                        onChanged: _busy
                             ? null
                             : (value) {
                                 setState(() {
@@ -508,22 +523,19 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                                 });
                               },
                       ),
-                      if (legal.isLoading)
-                        const AppLoadingIndicator()
-                      else if (consent == null) ...[
-                        _AuthMessage(
-                          s.legalDocumentsUnavailable,
-                          isError: true,
-                        ),
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => ref.invalidate(registrationLegalProvider),
-                          child: Text(s.authRetry),
-                        ),
-                      ],
                       if (_legalNotice case final notice?)
                         _AuthMessage(notice, isError: true),
+                    ],
+                    if (legal?.isLoading == true)
+                      const AppLoadingIndicator()
+                    else if (legal?.hasError == true) ...[
+                      _AuthMessage(s.legalDocumentsUnavailable, isError: true),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => ref.invalidate(registrationLegalProvider),
+                        child: Text(s.authRetry),
+                      ),
                     ],
                     AppButton(
                       switch (widget.mode) {
@@ -533,14 +545,20 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                       },
                       onPressed:
                           _busy ||
+                              (legal != null && legal.asData == null) ||
                               (requiresAgreement &&
                                   (!checked || !_validRegistrationFields))
                           ? null
                           : _submit,
                     ),
                     if (_busy) const AppLoadingIndicator(),
-                    if (_error != null)
-                      _AuthMessage(_authError(s, _error!), isError: true),
+                    if (loginError != null)
+                      _AuthMessage(
+                        showLoginAccountHelp
+                            ? s.authLoginAccountHelp
+                            : _authError(s, loginError),
+                        isError: true,
+                      ),
                     if (recovering)
                       TextButton(
                         onPressed: _busy ? null : _cancelRecovery,
@@ -575,6 +593,7 @@ class _AuthFormScreenState extends ConsumerState<AuthFormScreen> {
                                 widget.mode == AuthMode.login
                                     ? '/register'
                                     : '/login',
+                                extra: _email.text.trim(),
                               ),
                       ),
                     ],
@@ -704,7 +723,7 @@ class _RecoveryCodeScreenState extends ConsumerState<RecoveryCodeScreen> {
                     children: [
                       _AuthMessage(s.recoveryCodeSent(_maskedEmail(address))),
                       const SizedBox(height: 16),
-                      _RecoveryDigits(
+                      _VerificationDigits(
                         controller: _code,
                         enabled: !_busy,
                         onVerify: verify,
@@ -758,8 +777,8 @@ class _RecoveryCodeScreenState extends ConsumerState<RecoveryCodeScreen> {
   }
 }
 
-class _RecoveryDigits extends StatefulWidget {
-  const _RecoveryDigits({
+class _VerificationDigits extends StatefulWidget {
+  const _VerificationDigits({
     required this.controller,
     required this.enabled,
     required this.onVerify,
@@ -770,10 +789,10 @@ class _RecoveryDigits extends StatefulWidget {
   final VoidCallback onVerify;
 
   @override
-  State<_RecoveryDigits> createState() => _RecoveryDigitsState();
+  State<_VerificationDigits> createState() => _VerificationDigitsState();
 }
 
-class _RecoveryDigitsState extends State<_RecoveryDigits> {
+class _VerificationDigitsState extends State<_VerificationDigits> {
   final _focus = FocusNode();
 
   @override
@@ -1052,20 +1071,15 @@ class VerifyEmailScreen extends ConsumerStatefulWidget {
 }
 
 class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
-  late final AppLifecycleListener _lifecycle;
+  final _form = GlobalKey<FormState>();
+  final _code = TextEditingController();
   Timer? _timer;
   bool _busy = false;
   String Function(AppLocalizations)? _message;
 
   @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(onResume: () => _check(automatic: true));
-  }
-
-  @override
   void dispose() {
-    _lifecycle.dispose();
+    _code.dispose();
     _timer?.cancel();
     super.dispose();
   }
@@ -1079,16 +1093,29 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     try {
       await action();
     } catch (error) {
-      _message = (s) => _authError(s, error);
+      _message = (s) =>
+          error is AuthException &&
+              const {
+                'otp_expired',
+                'otp_disabled',
+                'invalid_credentials',
+              }.contains(error.code)
+          ? s.recoveryCodeRejected
+          : _authError(s, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _check({bool automatic = false}) => _perform(() async {
-    final verified = await ref.read(verificationControllerProvider).check();
-    if (!verified && !automatic) _message = (s) => s.authStillUnverified;
-  });
+  void _verify() {
+    if (_busy || !_form.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    unawaited(
+      _perform(
+        () => ref.read(verificationControllerProvider).verify(_code.text),
+      ),
+    );
+  }
 
   Future<void> _continueToLogin(String email) => _perform(() async {
     await ref.read(loginControllerProvider).signOut();
@@ -1139,40 +1166,33 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                   style: AppTypography.heading(20),
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  user == null && pendingEmail != null
-                      ? s.authBrowserConfirmationHelp
-                      : s.verifyHelp,
-                  textAlign: TextAlign.center,
+                Text(s.verifyHelp, textAlign: TextAlign.center),
+                const SizedBox(height: 15),
+                Form(
+                  key: _form,
+                  child: _VerificationDigits(
+                    controller: _code,
+                    enabled: !_busy,
+                    onVerify: _verify,
+                  ),
                 ),
-                if (pendingEmail != null)
-                  _AuthMessage(s.authConfirmationInstructions),
                 const SizedBox(height: 15),
                 AppButton(
-                  user == null
-                      ? s.authContinueToLogin
-                      : s.authCheckVerification,
-                  onPressed: _busy
-                      ? null
-                      : user == null
-                      ? () => _continueToLogin(email)
-                      : () => _check(),
+                  s.recoveryVerifyCode,
+                  onPressed: _busy || email.isEmpty ? null : _verify,
                 ),
                 TextButton(
-                  onPressed: _busy || seconds > 0 ? null : () => _resend(email),
+                  onPressed: _busy || seconds > 0 || email.isEmpty
+                      ? null
+                      : () => _resend(email),
                   child: Text(
                     seconds > 0 ? s.authResendWait(seconds) : s.verifyAgain,
                   ),
                 ),
-                if (user != null)
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _perform(
-                            ref.read(loginControllerProvider).signOut,
-                          ),
-                    child: Text(s.signOut),
-                  ),
+                TextButton(
+                  onPressed: _busy ? null : () => _continueToLogin(email),
+                  child: Text(s.authContinueToLogin),
+                ),
                 if (_busy) const AppLoadingIndicator(),
                 if (_message != null) _AuthMessage(_message!(s)),
               ],

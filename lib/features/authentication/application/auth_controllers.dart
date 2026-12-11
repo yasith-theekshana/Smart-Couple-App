@@ -94,5 +94,5 @@ class VerificationController {
     }
   }
 
-  Future<bool> check() => _repository.refreshVerification();
+  Future<void> verify(String code) => _repository.verifySignupCode(code);
 }
