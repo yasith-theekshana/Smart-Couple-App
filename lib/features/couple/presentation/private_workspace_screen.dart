@@ -1,11 +1,11 @@
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show FunctionException, PostgrestException;
 
 import '../../../app/theme/app_theme.dart';
 import '../../../core/widgets/design_system.dart';
@@ -16,6 +16,7 @@ import '../../profile/presentation/profile_screen.dart';
 import '../../profile/presentation/account_screens.dart';
 import '../application/supabase_workspace_providers.dart';
 import '../application/partner_invitation_providers.dart';
+import '../application/prepare_workspace_photo.dart';
 import '../application/workspace_photo_provider.dart';
 import '../data/couple_workspace.dart';
 import '../data/supabase_workspace_repository.dart';
@@ -111,7 +112,7 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
               workspace: workspace,
               photoOnly: !workspace.isCreator(profile.uid),
             )
-          else
+          else ...[
             AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -191,31 +192,34 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
                         onPressed: () => context.go('/workspace/invite'),
                       ),
                   ],
-                  const Divider(height: 24),
-                  Material(
-                    type: MaterialType.transparency,
-                    child: Column(
-                      children: [
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.settings_outlined),
-                          title: Text(s.workspaceSettings),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => context.go('/workspace/settings'),
-                        ),
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.person_outline),
-                          title: Text(s.accountSettings),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => context.go('/account/profile'),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
+            const SizedBox(height: 12),
+            AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.settings_outlined),
+                      title: Text(s.workspaceSettings),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.go('/workspace/settings'),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.person_outline),
+                      title: Text(s.accountSettings),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.go('/account/profile'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -299,17 +303,7 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
         requestFullMetadata: false,
       );
       if (file == null || !mounted) return;
-      if (await file.length() > maxWorkspacePhotoBytes) {
-        error = s.workspacePhotoTooLarge;
-        return;
-      }
-      final bytes = await file.readAsBytes();
-      if (bytes.isEmpty || bytes.length > maxWorkspacePhotoBytes) {
-        error = s.workspacePhotoTooLarge;
-        return;
-      }
-      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 64);
-      codec.dispose();
+      final bytes = await prepareWorkspacePhoto(await file.readAsBytes());
       if (mounted) setState(() => _photo = bytes);
     } catch (_) {
       error = s.workspacePhotoError;
@@ -350,7 +344,6 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
         await ref
             .read(supabaseWorkspaceRepositoryProvider)
             .savePhoto(session, workspace!.id, photo!);
-        if (mounted) ref.invalidate(workspacePhotoProvider);
       } else {
         await ref
             .read(supabaseWorkspaceProvider.notifier)
@@ -369,6 +362,7 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
               },
             );
       }
+      if (mounted && photo != null) ref.invalidate(workspacePhotoProvider);
       if (workspace == null) {
         // The workspace provider can replace this form before save returns.
         if (router.state.uri.path == '/workspace') router.go('/');
@@ -557,6 +551,8 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
                 child: Text(s.cancel),
               )
             else if (!busy) ...[
+              const SizedBox(height: 12),
+              const Divider(height: 1),
               TextButton(
                 onPressed: () => context.go('/workspace/join'),
                 child: Text(s.joinPartner),
@@ -573,6 +569,7 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
 
 String _workspaceError(BuildContext context, Object error) {
   final s = context.strings;
+  if (error is FunctionException) return s.workspacePhotoUploadFailed;
   final code = switch (error) {
     PostgrestException(:final code) => code,
     _ => null,

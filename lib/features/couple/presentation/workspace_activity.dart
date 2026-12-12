@@ -16,7 +16,9 @@ bool _isDeletionNotice(Object? event) =>
     event == 'deleted' || _isAccountDeletionNotice(event);
 
 class WorkspaceDepartureNotice extends ConsumerWidget {
-  const WorkspaceDepartureNotice({super.key});
+  const WorkspaceDepartureNotice({this.highlight = false, super.key});
+
+  final bool highlight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -46,11 +48,17 @@ class WorkspaceDepartureNotice extends ConsumerWidget {
       child: AppCard(
         child: Row(
           children: [
-            const Icon(Icons.person_remove_outlined),
+            Icon(
+              Icons.person_remove_outlined,
+              color: highlight ? AppColors.dangerText : null,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 context.strings.workspacePartnerLeft(scope.workspace.name),
+                style: highlight
+                    ? const TextStyle(color: AppColors.dangerText)
+                    : null,
               ),
             ),
           ],
@@ -320,6 +328,12 @@ class _WorkspaceActivityState extends ConsumerState<WorkspaceActivity> {
         ),
       for (final row in returns)
         ListTile(
+          leading: Icon(
+            row['requested'] == true && row['incoming'] != true
+                ? Icons.schedule
+                : Icons.person_add_alt_1_outlined,
+            color: AppColors.navy,
+          ),
           title: Text(
             row['incoming'] == true
                 ? s.workspaceReturnFrom(row['partner_name'] as String)
@@ -327,11 +341,19 @@ class _WorkspaceActivityState extends ConsumerState<WorkspaceActivity> {
           ),
           subtitle: Wrap(
             children: [
-              if (row['incoming'] == true) ...[
-                _returnButton(row, 'approve', s.workspaceApproveReturn),
-                _returnButton(row, 'decline', s.workspaceDeclineReturn),
-              ] else if (row['requested'] == true)
-                Text(s.workspaceReturnPending)
+              if (row['incoming'] == true)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    _returnButton(row, 'approve', s.workspaceApproveReturn),
+                    _returnButton(row, 'decline', s.workspaceDeclineReturn),
+                  ],
+                )
+              else if (row['requested'] == true)
+                Text(
+                  s.workspaceReturnPending,
+                  style: AppTypography.body(12, AppColors.muted),
+                )
               else
                 _returnButton(row, 'request', s.workspaceRequestReturn),
             ],
@@ -339,32 +361,30 @@ class _WorkspaceActivityState extends ConsumerState<WorkspaceActivity> {
         ),
     ];
     final card = AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       child: Material(
         type: MaterialType.transparency,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: widget.inSheet
-              ? [
-                  for (var index = 0; index < entries.length; index++) ...[
-                    if (index > 0)
-                      const Divider(
-                        height: 12,
-                        thickness: 1,
-                        color: AppColors.line,
-                      ),
-                    entries[index],
-                  ],
-                ]
-              : entries,
+          children: [
+            for (var index = 0; index < entries.length; index++) ...[
+              if (index > 0)
+                const Divider(height: 12, thickness: 1, color: AppColors.line),
+              entries[index],
+            ],
+          ],
         ),
       ),
     );
-    return widget._home
+    return !widget.inSheet
         ? Padding(padding: const EdgeInsets.only(bottom: 12), child: card)
         : card;
   }
 
   Widget _returnButton(Map row, String action, String label) => TextButton(
+    style: action == 'decline'
+        ? TextButton.styleFrom(foregroundColor: AppColors.dangerText)
+        : null,
     onPressed: _busy
         ? null
         : () => _change('manage_workspace_return', {

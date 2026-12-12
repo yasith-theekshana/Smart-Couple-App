@@ -91,14 +91,18 @@ class _PartnerInvitationScreenState
             !workspace.hasPartner
         ? workspace
         : null;
-    final invitedEmails = {
-      for (final invitation in invitations)
-        if (invitation.status == PartnerInvitationStatus.pending)
-          invitation.email,
-    };
+    final hasPending = invitations.any(
+      (invitation) => invitation.status == PartnerInvitationStatus.pending,
+    );
+    final invitedEmails = <String?>{};
     final inviteAgainIds = {
       for (final invitation in invitations)
         if (invitation.status == PartnerInvitationStatus.accepted &&
+            invitation.email != null &&
+            invitedEmails.add(invitation.email))
+          invitation.id,
+      for (final invitation in invitations)
+        if (invitation.status != PartnerInvitationStatus.pending &&
             invitation.email != null &&
             invitedEmails.add(invitation.email))
           invitation.id,
@@ -114,12 +118,19 @@ class _PartnerInvitationScreenState
                 : null,
             onBack: () => context.go('/workspace'),
           ),
-          if (invitingWorkspace != null) const WorkspaceDepartureNotice(),
-          if (session == null || state.isLoading) const AppLoadingIndicator(),
+          if (invitingWorkspace != null)
+            const WorkspaceDepartureNotice(highlight: true),
+          if (session == null || (state.isLoading && !state.hasValue))
+            const AppLoadingIndicator(),
+          if (invitingWorkspace != null && hasPending)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(s.invitationSinglePending),
+            ),
           if (session != null &&
               invitingWorkspace != null &&
               state.hasValue &&
-              !state.isLoading)
+              !hasPending)
             AppCard(
               child: Form(
                 key: _form,
@@ -202,11 +213,27 @@ class _PartnerInvitationScreenState
                             '',
                         style: AppTypography.heading(18),
                       ),
-                      if (invitation.inviterName case final name?) Text(name),
-                      Text(_status(context, invitation.status)),
+                      if (invitation.inviterName case final name?) ...[
+                        const SizedBox(height: 4),
+                        Text(name),
+                      ],
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: _InvitationStatusBadge(
+                          status: invitation.status,
+                          left:
+                              invitingWorkspace != null &&
+                              invitation.status ==
+                                  PartnerInvitationStatus.accepted,
+                        ),
+                      ),
                       if (invitingWorkspace != null &&
-                          inviteAgainIds.contains(invitation.id))
-                        TextButton(
+                          !hasPending &&
+                          inviteAgainIds.contains(invitation.id)) ...[
+                        const SizedBox(height: 16),
+                        AppButton(
+                          s.invitePartnerAgain,
                           onPressed: _busy
                               ? null
                               : () => _perform(
@@ -216,10 +243,11 @@ class _PartnerInvitationScreenState
                                     invitation.email!,
                                   ),
                                 ),
-                          child: Text(s.invitePartnerAgain),
                         ),
+                      ],
                       if (invitation.status ==
                           PartnerInvitationStatus.pending) ...[
+                        const SizedBox(height: 10),
                         Text(
                           '${s.invitationExpires}: '
                           '${MaterialLocalizations.of(context).formatMediumDate(invitation.expiresAt.toLocal())} '
@@ -227,6 +255,9 @@ class _PartnerInvitationScreenState
                         ),
                         if (widget.outgoing)
                           TextButton(
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.dangerText,
+                            ),
                             onPressed: _busy
                                 ? null
                                 : () => _perform(
@@ -236,6 +267,7 @@ class _PartnerInvitationScreenState
                             child: Text(s.invitationRevoke),
                           )
                         else ...[
+                          const SizedBox(height: 16),
                           AppButton(
                             s.accept,
                             onPressed: _busy
@@ -247,6 +279,9 @@ class _PartnerInvitationScreenState
                                   ),
                           ),
                           TextButton(
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.dangerText,
+                            ),
                             onPressed: _busy
                                 ? null
                                 : () => _perform(
@@ -283,21 +318,45 @@ class _PartnerInvitationScreenState
   }
 }
 
-String _status(BuildContext context, PartnerInvitationStatus status) {
-  final s = context.strings;
-  return switch (status) {
-    PartnerInvitationStatus.pending => s.invitationPendingStatus,
-    PartnerInvitationStatus.accepted => s.invitationAcceptedStatus,
-    PartnerInvitationStatus.declined => s.invitationDeclinedStatus,
-    PartnerInvitationStatus.revoked => s.invitationRevokedStatus,
-    PartnerInvitationStatus.expired => s.invitationExpiredStatus,
-  };
+class _InvitationStatusBadge extends StatelessWidget {
+  const _InvitationStatusBadge({required this.status, required this.left});
+
+  final PartnerInvitationStatus status;
+  final bool left;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.strings;
+    final label = switch (status) {
+      PartnerInvitationStatus.pending => s.invitationPendingStatus,
+      PartnerInvitationStatus.accepted =>
+        left ? s.invitationLeftStatus : s.invitationAcceptedStatus,
+      PartnerInvitationStatus.declined => s.invitationDeclinedStatus,
+      PartnerInvitationStatus.revoked => s.invitationRevokedStatus,
+      PartnerInvitationStatus.expired => s.invitationExpiredStatus,
+    };
+    final color = switch (status) {
+      PartnerInvitationStatus.pending => AppColors.navy,
+      PartnerInvitationStatus.accepted when !left => AppColors.navy,
+      _ => AppColors.dangerText,
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Text(label, style: TextStyle(color: color)),
+      ),
+    );
+  }
 }
 
 String _message(BuildContext context, Object error) {
   final s = context.strings;
   return switch (error is PostgrestException ? error.code : null) {
-    '23505' => s.invitationConflict,
+    '23505' => s.invitationSinglePending,
     '22023' || 'P0701' => s.invalidPartner,
     'P0702' || 'P0703' || 'P0704' || '42501' => s.invitationNoLongerAvailable,
     'PGRST202' => s.partnerInvitationsUnavailable,

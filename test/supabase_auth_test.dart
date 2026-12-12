@@ -1096,10 +1096,12 @@ void main() {
       await tester.tap(find.text('SEND INVITATION'));
       await tester.pumpAndSettle();
       expect(find.text('Pending'), findsOneWidget);
+      expect(find.byType(TextFormField), findsNothing);
       await tester.ensureVisible(find.text('Cancel invitation'));
       await tester.tap(find.text('Cancel invitation'));
       await tester.pumpAndSettle();
       expect(find.text('Canceled'), findsOneWidget);
+      expect(find.byType(TextFormField), findsOneWidget);
 
       invitations.sent = PartnerInvitation(
         id: 'previous',
@@ -1111,7 +1113,8 @@ void main() {
       await tester.tap(find.text('Check again'));
       await tester.pumpAndSettle();
       expect(find.text('Your partner left Our workspace.'), findsOneWidget);
-      final inviteAgain = find.text('Invite again');
+      expect(find.text('Left workspace'), findsOneWidget);
+      final inviteAgain = find.text('REINVITE');
       await tester.ensureVisible(inviteAgain);
       await tester.tap(inviteAgain);
       await tester.pumpAndSettle();

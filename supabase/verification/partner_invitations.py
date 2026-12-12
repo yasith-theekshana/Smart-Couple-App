@@ -152,18 +152,22 @@ def main():
                    recipient_email=address()), "42501")
         denied(request("/rest/v1/invitations?select=id", outsider), "42501")
         assert ok(request(f"/rest/v1/couples?select=id&id=eq.{owner_workspace}", outsider)) == []
-        concurrent_email = address()
+        denied(invite(outsider_email), "23505")
+        ok(rpc("revoke_partner_invitation", owner, invitation_id=invitation))
         with ThreadPoolExecutor(max_workers=2) as pool:
-            duplicate_results = list(pool.map(invite, [concurrent_email, concurrent_email]))
+            duplicate_results = list(pool.map(invite, [address(), address()]))
         assert sorted(status for status, _ in duplicate_results) == [200, 409]
         assert sum(isinstance(body, dict) and body.get("code") == "23505"
                    for _, body in duplicate_results) == 1
+        concurrent_invite = next(body for status, body in duplicate_results if status == 200)
+        ok(rpc("revoke_partner_invitation", owner, invitation_id=concurrent_invite))
 
         unverified_id, unverified, unverified_email, _ = account()
         unverified_invite = ok(invite(unverified_email))
         sql(f"update auth.users set email_confirmed_at=null where id='{unverified_id}';")
         denied(accept(unverified, unverified_invite), "42501")
         denied(rpc("load_incoming_partner_invitations", unverified), "42501")
+        ok(rpc("revoke_partner_invitation", owner, invitation_id=unverified_invite))
 
         # Test existing-account invitations and independent decline/revocation.
         declined = ok(invite(outsider_email))
@@ -182,36 +186,32 @@ def main():
         denied(accept(outsider, expired), "P0703")
         assert invitation_status(outgoing(), expired) == "expired"
         assert incoming(outsider) == []
-        challenger = ok(invite(outsider_email))
-
         occupied_id, occupied, occupied_email, _ = account()
         ok(rpc("create_couple", occupied, workspace_name="Different home"))
         occupied_invite = ok(invite(occupied_email))
         assert incoming(occupied) == []
         denied(accept(occupied, occupied_invite), "P0704")
+        ok(rpc("revoke_partner_invitation", owner, invitation_id=occupied_invite))
+        invitation = ok(invite(guest_email))
 
         print("Pre-registration, existing account, verification, scope, duplicate, self, expiry, decline and revoke passed.", flush=True)
 
-        winner = concurrent_accept(owner_workspace, (guest, invitation), (outsider, challenger))
-        _, winning_token, winning_name = (
-            (guest_id, login(guest_email, guest_password), "Guest fixture")
-            if winner == 0 else (outsider_id, login(outsider_email, outsider_password), "Fixture")
-        )
+        concurrent_accept(owner_workspace, (guest, invitation), (guest, invitation))
+        winning_token = login(guest_email, guest_password)
         memberships = f"/rest/v1/couple_members?select=role&couple_id=eq.{owner_workspace}"
         assert sorted(row["role"] for row in ok(request(memberships, winning_token))) == ["owner", "partner"]
         assert ok(request(memberships, owner)) and len(ok(request(memberships, owner))) == 2
-        assert ok(rpc("load_workspace_partner_name", owner, workspace_id=owner_workspace)) == winning_name
+        assert ok(rpc("load_workspace_partner_name", owner, workspace_id=owner_workspace)) == "Guest fixture"
         assert ok(rpc("load_workspace_partner_name", winning_token, workspace_id=owner_workspace)) == "Owner fixture"
-        denied(accept(winning_token, (invitation, challenger)[winner]), "P0703")
+        denied(accept(winning_token, invitation), "P0703")
         denied(invite(address()), "P0702")
         states = outgoing()
-        assert invitation_status(states, (invitation, challenger)[winner]) == "accepted"
-        assert invitation_status(states, (invitation, challenger)[1 - winner]) == "revoked"
+        assert invitation_status(states, invitation) == "accepted"
         assert invitation_status(states, occupied_invite) == "revoked"
         assert len(ok(request("/rest/v1/profiles?select=id", winning_token))) == 1
         denied(request("/rest/v1/couple_members", winning_token, "POST",
                        {"couple_id": owner_workspace, "user_id": owner_id, "role": "partner"}), "42501")
-        print("Both concurrent requests blocked. Exactly one accepted; the shared roster persisted and other pending invitations were revoked.")
+        print("Concurrent acceptance admitted one partner and preserved the two-person roster.")
     finally:
         if users:
             ids = ",".join(f"'{uid}'" for uid in users)
