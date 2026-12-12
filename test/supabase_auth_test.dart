@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1198,6 +1196,22 @@ void main() {
       router.go('/workspace');
       await tester.pumpAndSettle();
       expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
+      router.go('/workspace/settings');
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<PrivateWorkspaceScreen>(find.byType(PrivateWorkspaceScreen))
+            .settings,
+        isTrue,
+      );
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/workspace');
+      await tester.tap(find.text('Workspace settings'));
+      await tester.pumpAndSettle();
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Workspace settings'), findsOneWidget);
       await tester.tap(find.text('Workspace settings'));
       await tester.pumpAndSettle();
       expect(find.text('Leave workspace'), findsNothing);
@@ -1213,6 +1227,12 @@ void main() {
       await tester.tap(find.text('Account settings'));
       await tester.pumpAndSettle();
       expect(find.byType(ProfileScreen), findsOneWidget);
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.byType(PrivateWorkspaceScreen), findsOneWidget);
+      await tester.ensureVisible(find.text('Account settings'));
+      await tester.tap(find.text('Account settings'));
+      await tester.pumpAndSettle();
       expect(find.text('Camille'), findsOneWidget);
       expect(find.text('Account created'), findsNothing);
       // The user created the workspace, so the profile shows the owner badge.

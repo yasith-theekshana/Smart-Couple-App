@@ -116,14 +116,14 @@ class HouseholdHome extends ConsumerWidget {
           name: workspace.name,
           partner: partner,
           members: workspace.memberCount,
-          onTap: () => context.go('/workspace'),
+          onTap: () => context.push('/workspace'),
         ),
         if (!workspace.hasPartner &&
             workspace.isCreator(scope.session.uid)) ...[
           const SizedBox(height: 12),
           AppButton(
             s.invitePartner,
-            onPressed: () => context.go('/workspace/invite'),
+            onPressed: () => context.push('/workspace/invite'),
           ),
         ],
         const SizedBox(height: 32),

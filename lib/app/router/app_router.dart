@@ -171,19 +171,41 @@ GoRouter createAppRouter(Ref ref) {
         ('/auth-link-error', const AuthLinkErrorScreen()),
         ('/language', const LanguageScreen()),
       ])
-        GoRoute(path: path, builder: (_, _) => screen),
+        GoRoute(
+          path: path,
+          builder: (_, _) {
+            final backTo = switch (path) {
+              '/forgot-password' => '/login',
+              '/workspace/settings' ||
+              '/workspace/invite' ||
+              '/workspace/join' => '/workspace',
+              '/account/profile' || '/workspace' || '/articles' => '/',
+              '/language' => '/welcome',
+              _ => null,
+            };
+            return backTo == null
+                ? screen
+                : _BackToParent(destination: backTo, child: screen);
+          },
+        ),
       GoRoute(
         path: '/register',
-        builder: (_, state) => AuthFormScreen(
-          AuthMode.register,
-          initialEmail: state.extra is String ? state.extra as String : null,
+        builder: (_, state) => _BackToParent(
+          destination: '/welcome',
+          child: AuthFormScreen(
+            AuthMode.register,
+            initialEmail: state.extra is String ? state.extra as String : null,
+          ),
         ),
       ),
       GoRoute(
         path: '/login',
-        builder: (_, state) => AuthFormScreen(
-          AuthMode.login,
-          initialEmail: state.extra is String ? state.extra as String : null,
+        builder: (_, state) => _BackToParent(
+          destination: '/welcome',
+          child: AuthFormScreen(
+            AuthMode.login,
+            initialEmail: state.extra is String ? state.extra as String : null,
+          ),
         ),
       ),
       if (relationshipArticlesEnabled)
@@ -195,7 +217,10 @@ GoRouter createAppRouter(Ref ref) {
                 .hasMatch(id)) {
               return ErrorScreen(onGoHome: () => context.go('/'));
             }
-            return PublishedArticleDetail(id);
+            return _BackToParent(
+              destination: '/articles',
+              child: PublishedArticleDetail(id),
+            );
           },
         ),
     ],
@@ -209,6 +234,27 @@ GoRouter createAppRouter(Ref ref) {
   return router;
 }
 
+class _BackToParent extends StatelessWidget {
+  const _BackToParent({required this.destination, required this.child});
+
+  final String destination;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // A pushed screen already has history. Supply a parent only when the
+    // screen was opened with go() or directly from a link.
+    if (ModalRoute.of(context)?.isFirst != true) return child;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) context.go(destination);
+      },
+      child: child,
+    );
+  }
+}
+
 class _WorkspaceShell extends ConsumerWidget {
   const _WorkspaceShell({required this.shell});
   final StatefulNavigationShell shell;
@@ -217,7 +263,7 @@ class _WorkspaceShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(householdRealtimeProvider);
     return PopScope(
-      canPop: shell.currentIndex == 0,
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && shell.currentIndex != 0) shell.goBranch(0);
       },

@@ -1,7 +1,7 @@
 name: smart_couple
 description: An application for couples to manage their household together.
 publish_to: none
-version: 1.0.0+5
+version: 1.0.0+6
 
 environment:
   sdk: ^3.13.1

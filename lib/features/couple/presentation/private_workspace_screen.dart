@@ -192,7 +192,7 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
                     if (workspace.isCreator(profile.uid))
                       AppButton(
                         s.invitePartner,
-                        onPressed: () => context.go('/workspace/invite'),
+                        onPressed: () => context.push('/workspace/invite'),
                       ),
                   ],
                 ],
@@ -209,14 +209,14 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
                       leading: const Icon(Icons.settings_outlined),
                       title: Text(s.workspaceSettings),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.go('/workspace/settings'),
+                      onTap: () => context.push('/workspace/settings'),
                     ),
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.person_outline),
                       title: Text(s.accountSettings),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.go('/account/profile'),
+                      onTap: () => context.push('/account/profile'),
                     ),
                   ],
                 ),
