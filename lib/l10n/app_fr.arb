@@ -48,6 +48,7 @@
   "workspaceActivityLoadFailed": "Impossible de charger les notifications de l’espace.",
   "workspacePhotoError": "Impossible d’ouvrir cette photo. Choisissez une autre image.",
   "workspacePhotoUploadFailed": "Impossible d’envoyer la photo de l’espace. Réessayez.",
+  "workspacePhotoSaved": "Photo de l’espace enregistrée.",
   "workspacePhotoTooLarge": "Choisissez une image de moins de 512 Ko.",
   "workspacePhotoLoadRetry": "Réessayer de charger la photo de l’espace",
   "workspacePhotoSaveLater": "Espace créé. Vous pouvez réessayer d’enregistrer la photo dans les paramètres de l’espace.",

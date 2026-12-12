@@ -3,8 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart_couple/features/couple/application/prepare_workspace_photo.dart';
-import 'package:smart_couple/features/couple/application/workspace_photo_provider.dart';
+import 'package:smart_couple/core/utils/prepare_avatar_photo.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -38,12 +37,12 @@ void main() {
       codec.dispose();
       descriptor.dispose();
       buffer.dispose();
-      expect(data.lengthInBytes, greaterThan(maxWorkspacePhotoBytes));
+    expect(data.lengthInBytes, greaterThan(maxAvatarPhotoBytes));
 
-      final result = await prepareWorkspacePhoto(
+    final result = await prepareAvatarPhoto(
         data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
       );
-      expect(result.lengthInBytes, lessThan(maxWorkspacePhotoBytes));
+    expect(result.lengthInBytes, lessThan(maxAvatarPhotoBytes));
       final resultCodec = await ui.instantiateImageCodec(result);
       final resultFrame = await resultCodec.getNextFrame();
       expect(resultFrame.image.width, 320);

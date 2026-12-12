@@ -2,10 +2,12 @@ import 'dart:typed_data';
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +31,7 @@ import 'package:smart_couple/features/authentication/presentation/auth_screens.d
 import 'package:smart_couple/features/authentication/presentation/legal_document_sheet.dart';
 import 'package:smart_couple/l10n/app_localizations.dart';
 import 'package:smart_couple/features/couple/application/supabase_workspace_providers.dart';
+import 'package:smart_couple/features/couple/application/workspace_photo_provider.dart';
 import 'package:smart_couple/features/couple/application/partner_invitation_providers.dart';
 import 'package:smart_couple/features/couple/data/couple_workspace.dart';
 import 'package:smart_couple/features/couple/data/partner_invitation_repository.dart';
@@ -165,6 +168,8 @@ class _LoadingProfile implements SupabaseProfileRepository {
 class _TestWorkspace implements SupabaseWorkspaceRepository {
   CoupleWorkspace? _workspace;
   String? photoAttempt;
+  SupabaseWorkspaceRepository? photoRepository;
+  Completer<CoupleWorkspace?>? pendingLoad;
 
   @override
   Future<void> removePhoto(AuthSession session, String workspaceId) async {}
@@ -176,6 +181,9 @@ class _TestWorkspace implements SupabaseWorkspaceRepository {
     Uint8List photo,
   ) async {
     photoAttempt = workspaceId;
+    if (photoRepository case final repository?) {
+      return repository.savePhoto(session, workspaceId, photo);
+    }
     throw const PostgrestException(
       message: 'Missing photo RPC',
       code: 'PGRST202',
@@ -183,7 +191,8 @@ class _TestWorkspace implements SupabaseWorkspaceRepository {
   }
 
   @override
-  Future<CoupleWorkspace?> load(AuthSession session) async => _workspace;
+  Future<CoupleWorkspace?> load(AuthSession session) async =>
+      pendingLoad == null ? _workspace : await pendingLoad!.future;
 
   @override
   Future<CoupleWorkspace> create(
@@ -1255,6 +1264,128 @@ void main() {
       expect(find.byType(AuthFormScreen), findsOneWidget);
       expect(find.text('Camille'), findsNothing);
       expect(container.read(supabaseWorkspaceProvider).asData?.value, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'Returning from the Android picker uploads while workspace refresh is pending',
+    (tester) async {
+      const workspaceId = 'f8d8d236-ef90-4c06-8f70-caaa3e159210';
+      final setup = fixture((_) async => _json({}));
+      final upload = Completer<http.Request>();
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://example.supabase.co',
+          'test-key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+          httpClient: MockClient((request) async {
+            if (request.url.path.endsWith('/workspace-photo')) {
+              if (request.method == 'PUT') {
+                if (!upload.isCompleted) upload.complete(request);
+                return _json({'code': 'photo_updated'});
+              }
+              return _json({'code': 'photo_missing'}, 404);
+            }
+            return _json([]);
+          }),
+        ),
+      ))!;
+      addTearDown(client.dispose);
+      final profiles = _LoadingProfile();
+      profiles.result.complete(
+        const UserProfile(
+          uid: 'user-id',
+          username: 'Camille',
+          email: 'camille@example.test',
+          preferredLanguage: 'en',
+        ),
+      );
+      final workspaces = _TestWorkspace()
+        .._workspace = CoupleWorkspace(
+          id: workspaceId,
+          name: 'Our workspace',
+          createdBy: 'user-id',
+          memberIds: const ['user-id'],
+          currency: 'EUR',
+        )
+        ..photoRepository = PostgrestWorkspaceRepository(client);
+      await setup.auth.setInitialSession(jsonEncode(_session()));
+      await client.auth.setInitialSession(jsonEncode(_session()));
+      final picker =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const pickerChannel = MethodChannel('plugins.flutter.io/image_picker');
+      final selectedPhoto = Completer<String>();
+      picker.setMockMethodCallHandler(
+        pickerChannel,
+        (call) => selectedPhoto.future,
+      );
+      addTearDown(() => picker.setMockMethodCallHandler(pickerChannel, null));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(setup.repository),
+            activeSupabaseAuthProvider.overrideWithValue(setup.repository),
+            supabaseProfileRepositoryProvider.overrideWithValue(profiles),
+            supabaseWorkspaceRepositoryProvider.overrideWithValue(workspaces),
+            workspacePhotoClientProvider.overrideWithValue(client),
+            partnerInvitationRepositoryProvider.overrideWithValue(
+              _TestInvitations(workspaces),
+            ),
+            incomingInvitationsProvider.overrideWith((ref) => const []),
+          ],
+          child: const SmartCoupleApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SmartCoupleApp)),
+      );
+      container.read(appRouterProvider).go('/workspace/settings');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, '');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      final addPhoto = find.widgetWithText(FilledButton, 'Add workspace photo');
+      await tester.tap(addPhoto);
+      await tester.pump();
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      final refresh = Completer<CoupleWorkspace?>();
+      workspaces.pendingLoad = refresh;
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      expect(container.read(supabaseWorkspaceProvider).isLoading, isTrue);
+      expect(addPhoto, findsOneWidget);
+      selectedPhoto.complete(
+        File('assets/images/smartcouple-icon.png').absolute.path,
+      );
+      for (var attempt = 0; !upload.isCompleted && attempt < 100; attempt++) {
+        await tester.pump(const Duration(milliseconds: 20));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+      }
+      expect(upload.isCompleted, isTrue);
+      final request = await upload.future;
+      refresh.complete(workspaces._workspace);
+      workspaces.pendingLoad = null;
+      await tester.pumpAndSettle();
+      expect(request.url.queryParameters['workspace'], workspaceId);
+      expect(request.bodyBytes.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
+      expect(find.text('Workspace photo saved.'), findsOneWidget);
+      expect(workspaces._workspace?.name, 'Our workspace');
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

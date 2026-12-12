@@ -7,8 +7,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../authentication/application/auth_repository.dart';
 import 'supabase_workspace_providers.dart';
 
-const maxWorkspacePhotoBytes = 512 * 1024;
-
 final workspacePhotoClientProvider = Provider<SupabaseClient?>((ref) => null);
 
 final workspacePhotoProvider = FutureProvider.autoDispose<Uint8List?>((

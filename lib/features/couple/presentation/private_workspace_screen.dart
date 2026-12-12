@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     show FunctionException, PostgrestException;
 
 import '../../../app/theme/app_theme.dart';
+import '../../../core/utils/prepare_avatar_photo.dart';
 import '../../../core/widgets/design_system.dart';
 import '../../authentication/application/auth_repository.dart';
 import '../../household/household_data.dart' show workspaceActivityProvider;
@@ -16,7 +17,6 @@ import '../../profile/presentation/profile_screen.dart';
 import '../../profile/presentation/account_screens.dart';
 import '../application/supabase_workspace_providers.dart';
 import '../application/partner_invitation_providers.dart';
-import '../application/prepare_workspace_photo.dart';
 import '../application/workspace_photo_provider.dart';
 import '../data/couple_workspace.dart';
 import '../data/supabase_workspace_repository.dart';
@@ -38,15 +38,18 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
         ? candidate
         : null;
     final workspaceState = ref.watch(supabaseWorkspaceProvider);
-    final workspace = workspaceState.asData?.value;
+    final workspace = workspaceState.value;
     final id = workspace?.id;
     final loaded =
         profile != null &&
         id != null &&
         workspace?.id == id &&
         workspace!.hasMember(profile.uid);
+    final invitations = id == null
+        ? ref.watch(incomingInvitationsProvider)
+        : null;
     final checkingInvitations =
-        id == null && ref.watch(incomingInvitationsProvider).isLoading;
+        invitations != null && invitations.isLoading && !invitations.hasValue;
     final partnerName = loaded && workspace.hasPartner
         ? ref.watch(connectedPartnerNameProvider)
         : null;
@@ -78,7 +81,7 @@ class PrivateWorkspaceScreen extends ConsumerWidget {
               ),
             )
           else if (profile == null ||
-              workspaceState.isLoading ||
+              (workspaceState.isLoading && !workspaceState.hasValue) ||
               checkingInvitations)
             const AppLoadingIndicator()
           else if (id == null && !workspaceState.hasError)
@@ -278,6 +281,7 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
   bool _photoBusy = false;
   Uint8List? _photo;
   String? _photoError;
+  bool _photoSaved = false;
   Object? _error;
 
   @override
@@ -292,8 +296,10 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
     setState(() {
       _photoBusy = true;
       _photoError = null;
+      _photoSaved = false;
     });
     String? error;
+    var uploading = false;
     try {
       final file = await ImagePicker().pickImage(
         source: ImageSource.gallery,
@@ -303,10 +309,26 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
         requestFullMetadata: false,
       );
       if (file == null || !mounted) return;
-      final bytes = await prepareWorkspacePhoto(await file.readAsBytes());
-      if (mounted) setState(() => _photo = bytes);
+      final bytes = await prepareAvatarPhoto(await file.readAsBytes());
+      if (!mounted) return;
+      final workspace = widget.workspace;
+      if (workspace == null) {
+        setState(() => _photo = bytes);
+        return;
+      }
+      uploading = true;
+      final session = ref.read(authSessionProvider).asData?.value;
+      if (session == null || !session.verified || session.uid != widget.uid) {
+        throw StateError('Workspace session changed');
+      }
+      await ref
+          .read(supabaseWorkspaceRepositoryProvider)
+          .savePhoto(session, workspace.id, bytes);
+      if (!mounted) return;
+      ref.invalidate(workspacePhotoProvider);
+      setState(() => _photoSaved = true);
     } catch (_) {
-      error = s.workspacePhotoError;
+      error = uploading ? s.workspacePhotoUploadFailed : s.workspacePhotoError;
     } finally {
       if (mounted) {
         setState(() {
@@ -318,10 +340,7 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
   }
 
   Future<void> _submit() async {
-    if (_saving ||
-        _photoBusy ||
-        (widget.photoOnly && _photo == null) ||
-        !_form.currentState!.validate()) {
+    if (_saving || _photoBusy || !_form.currentState!.validate()) {
       return;
     }
     final router = GoRouter.of(context);
@@ -336,32 +355,22 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
       final workspace = widget.workspace;
       final photo = _photo;
       final uid = widget.uid;
-      if (widget.photoOnly) {
-        final session = ref.read(authSessionProvider).asData?.value;
-        if (session == null || session.uid != uid) {
-          throw StateError('Workspace session changed');
-        }
-        await ref
-            .read(supabaseWorkspaceRepositoryProvider)
-            .savePhoto(session, workspace!.id, photo!);
-      } else {
-        await ref
-            .read(supabaseWorkspaceProvider.notifier)
-            .save(
-              uid,
-              workspace,
-              _name.text,
-              _currency,
-              photo: photo,
-              onOptionalPhotoFailure: () {
-                if (messenger.mounted) {
-                  messenger.showSnackBar(
-                    SnackBar(content: Text(photoErrorMessage)),
-                  );
-                }
-              },
-            );
-      }
+      await ref
+          .read(supabaseWorkspaceProvider.notifier)
+          .save(
+            uid,
+            workspace,
+            _name.text,
+            _currency,
+            photo: photo,
+            onOptionalPhotoFailure: () {
+              if (messenger.mounted) {
+                messenger.showSnackBar(
+                  SnackBar(content: Text(photoErrorMessage)),
+                );
+              }
+            },
+          );
       if (mounted && photo != null) ref.invalidate(workspacePhotoProvider);
       if (workspace == null) {
         // The workspace provider can replace this form before save returns.
@@ -406,6 +415,7 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
     setState(() {
       _photoBusy = true;
       _photoError = null;
+      _photoSaved = false;
     });
     try {
       await ref
@@ -430,7 +440,9 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
         ? ref.watch(workspacePhotoProvider)
         : null;
     final photo = _photo ?? savedPhoto?.asData?.value;
-    return AppCard(
+    final editing = widget.workspace != null;
+    final canEditPhoto = !busy && !_photoBusy;
+    final card = AppCard(
       child: Form(
         key: _form,
         child: Column(
@@ -438,12 +450,45 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
           children: [
             if (widget.workspace == null)
               Text(s.createWorkspace, style: AppTypography.heading(20))
-            else if (widget.photoOnly) ...[
-              Text(widget.workspace!.name, style: AppTypography.heading(22)),
-              const SizedBox(height: 12),
+            else if (canChoosePhoto) ...[
+              const Center(child: CoupleAvatar(size: 88)),
+              const SizedBox(height: 10),
+              Text(
+                widget.workspace!.name,
+                style: AppTypography.heading(22),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                s.workspacePhoto,
+                style: AppTypography.body(13, AppColors.muted),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: canEditPhoto ? _pickPhoto : null,
+                icon: Icon(
+                  photo != null
+                      ? Icons.edit_outlined
+                      : Icons.add_photo_alternate_outlined,
+                  size: 18,
+                ),
+                label: Text(
+                  photo != null ? s.choosePhoto : s.workspacePhotoAdd,
+                ),
+              ),
+              if (photo != null)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.dangerText,
+                  ),
+                  onPressed: canEditPhoto ? _confirmRemovePhoto : null,
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: Text(s.removePhoto),
+                ),
             ],
-            if (canChoosePhoto) ...[
-              if (widget.workspace == null) const SizedBox(height: 12),
+            if (canChoosePhoto && !editing) ...[
+              const SizedBox(height: 12),
               Row(
                 children: [
                   if (_photo == null)
@@ -467,40 +512,43 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
                   IconButton.outlined(
                     tooltip: photo != null
                         ? s.choosePhoto
-                        : widget.workspace == null
-                        ? s.workspacePhotoAddOptional
-                        : s.workspacePhotoAdd,
-                    onPressed: busy || _photoBusy ? null : _pickPhoto,
+                        : s.workspacePhotoAddOptional,
+                    onPressed: canEditPhoto ? _pickPhoto : null,
                     icon: Icon(
                       photo != null
                           ? Icons.edit_outlined
                           : Icons.add_a_photo_outlined,
                     ),
                   ),
-                  if (savedPhoto?.asData?.value != null) ...[
-                    const SizedBox(width: 4),
-                    IconButton.outlined(
-                      tooltip: s.removePhoto,
-                      onPressed: busy || _photoBusy
-                          ? null
-                          : _confirmRemovePhoto,
-                      icon: const Icon(
-                        Icons.delete_outline,
-                        color: AppColors.danger,
-                      ),
-                    ),
-                  ],
                 ],
               ),
+            ],
+            if (canChoosePhoto) ...[
               if (_photoBusy) const AppLoadingIndicator(),
               if (_photoError case final error?)
-                Semantics(liveRegion: true, child: Text(error))
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.dangerText),
+                  ),
+                )
               else if (savedPhoto?.hasError == true && _photo == null)
                 TextButton(
                   onPressed: () => ref.invalidate(workspacePhotoProvider),
                   child: Text(s.workspacePhotoLoadRetry),
                 ),
-              const SizedBox(height: 16),
+              if (_photoSaved)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    s.workspacePhotoSaved,
+                    textAlign: TextAlign.center,
+                    style: AppTypography.body(12, AppColors.muted),
+                  ),
+                ),
+              if (!widget.photoOnly) const SizedBox(height: 16),
             ],
             if (!widget.photoOnly)
               AppTextField(
@@ -529,28 +577,22 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
                     ? null
                     : (value) => setState(() => _currency = value!),
               ),
-            const SizedBox(height: 12),
-            AppButton(
-              widget.workspace == null
-                  ? s.privateCreateWorkspace
-                  : s.profileSaveChanges,
-              onPressed:
-                  busy || _photoBusy || (widget.photoOnly && _photo == null)
-                  ? null
-                  : _submit,
-            ),
+            if (!widget.photoOnly) ...[
+              const SizedBox(height: 12),
+              AppButton(
+                widget.workspace == null
+                    ? s.privateCreateWorkspace
+                    : s.profileSaveChanges,
+                onPressed: busy || _photoBusy ? null : _submit,
+              ),
+            ],
             if (busy) const AppLoadingIndicator(),
             if (_error case final error?)
               Semantics(
                 liveRegion: true,
                 child: Text(_workspaceError(context, error)),
               ),
-            if (widget.workspace != null)
-              TextButton(
-                onPressed: busy ? null : () => context.go('/workspace'),
-                child: Text(s.cancel),
-              )
-            else if (!busy) ...[
+            if (!editing && !busy) ...[
               const SizedBox(height: 12),
               const Divider(height: 1),
               TextButton(
@@ -559,10 +601,19 @@ class _WorkspaceFormState extends ConsumerState<_WorkspaceForm> {
               ),
               const _ProfileLink(),
             ],
-            AccountSignOutButton(disabled: _saving),
+            if (!editing) AccountSignOutButton(disabled: _saving),
           ],
         ),
       ),
+    );
+    if (!editing) return card;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card,
+        const SizedBox(height: 16),
+        AccountSignOutButton(disabled: busy || _photoBusy),
+      ],
     );
   }
 }

@@ -1,10 +1,8 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'workspace_photo_provider.dart';
-
 /// Keeps the encoded photo within the private storage bucket's size limit.
-Future<Uint8List> prepareWorkspacePhoto(Uint8List source) async {
+Future<Uint8List> prepareAvatarPhoto(Uint8List source) async {
   // Even an uncompressed 320 × 320 RGBA image is under 512 KiB.
   const maxSide = 320;
   final buffer = await ui.ImmutableBuffer.fromUint8List(source);
@@ -23,8 +21,8 @@ Future<Uint8List> prepareWorkspacePhoto(Uint8List source) async {
     final frame = await codec.getNextFrame();
     try {
       final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
-      if (png == null || png.lengthInBytes > maxWorkspacePhotoBytes) {
-        throw const FormatException('Could not encode workspace photo');
+      if (png == null || png.lengthInBytes > maxAvatarPhotoBytes) {
+        throw const FormatException('Could not encode avatar photo');
       }
       return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
     } finally {
@@ -34,3 +32,5 @@ Future<Uint8List> prepareWorkspacePhoto(Uint8List source) async {
     codec.dispose();
   }
 }
+
+const maxAvatarPhotoBytes = 512 * 1024;
